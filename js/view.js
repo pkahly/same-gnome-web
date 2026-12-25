@@ -1,11 +1,10 @@
 /* Canvas rendering, ported from upstream/drawing.c.
  * Copyright (c) 2004 Callum McKenzie. GPL-2.0-or-later. */
 import { NONE } from './game.js';
-import { FADE_FRAMES, TICK, Timeline } from './timeline.js';
+import { SPIN_FRAMES, Spinner } from './spinner.js';
+import { FADE_FRAMES, Timeline } from './timeline.js';
 
-const SPIN_FRAMES = 16;
 const COLOURS = 4;
-const SPIN_BACK_FROM = 4;
 
 const BACKGROUND = 0x10;
 const GRID = '#505050';
@@ -22,11 +21,10 @@ export class View {
   #tile = 0;
   #board = null;
   #turn = null;
-  #spin = null;
-  #unwinding = [];
+  #spinner = new Spinner();
   #cursor = null;
   #frameRequest = 0;
-  #lastSpinTick = -1;
+  #dirty = false;
 
   constructor(canvas, container) {
     this.#canvas = canvas;
@@ -50,8 +48,7 @@ export class View {
   setBoard(board) {
     this.#board = board;
     this.#turn = null;
-    this.#spin = null;
-    this.#unwinding = [];
+    this.#spinner.stop();
     this.#layout();
   }
 
@@ -62,19 +59,13 @@ export class View {
 
   /** Spin a group of cells; an empty group stops the current one. */
   setSelection(group) {
-    const now = performance.now();
-    if (this.#spin) {
-      const frame = Math.floor((now - this.#spin.start) / TICK) % SPIN_FRAMES;
-      this.#unwinding.push({ cells: this.#spin.cells, from: Math.min(frame, SPIN_BACK_FROM), start: now });
-    }
-    this.#spin = group.length ? { cells: new Set(group), start: now } : null;
+    this.#spinner.select(group, performance.now());
     this.#invalidate();
   }
 
   /** Animate a turn, then show `board` and call `done`. */
   playTurn({ removed, moves, board, fast, done }) {
-    this.#spin = null;
-    this.#unwinding = [];
+    this.#spinner.stop();
     this.#turn = { removed, moves, board, done, timeline: new Timeline(moves, fast), start: performance.now() };
     this.#invalidate();
   }
@@ -133,7 +124,7 @@ export class View {
   }
 
   #invalidate() {
-    this.#lastSpinTick = -1;
+    this.#dirty = true;
     this.#frameRequest ||= requestAnimationFrame((now) => this.#onFrame(now));
   }
 
@@ -143,27 +134,18 @@ export class View {
     if (this.#turn && now - this.#turn.start >= this.#turn.timeline.end) {
       ({ board: this.#board, done } = this.#turn);
       this.#turn = null;
+      this.#dirty = true;
     }
-    this.#unwinding = this.#unwinding.filter((u) => now - u.start < u.from * TICK);
 
-    // Spinning changes only once per tick, so skip identical frames.
-    const spinTick = Math.floor(now / TICK);
-    if (this.#turn || spinTick !== this.#lastSpinTick) {
+    // Most spinning frames repeat the last one, so skip them.
+    const spun = this.#spinner.advance(now);
+    if (this.#turn || this.#dirty || spun) {
       this.#draw(now);
-      this.#lastSpinTick = spinTick;
+      this.#dirty = false;
     }
-    if (this.#turn || this.#spin || this.#unwinding.length)
+    if (this.#turn || this.#spinner.active)
       this.#frameRequest = requestAnimationFrame((next) => this.#onFrame(next));
     done?.();
-  }
-
-  #spinFrame(index, now) {
-    if (this.#spin?.cells.has(index))
-      return Math.max(0, Math.floor((now - this.#spin.start) / TICK)) % SPIN_FRAMES;
-    const unwinding = this.#unwinding.findLast((u) => u.cells.has(index));
-    return unwinding
-      ? Math.max(0, unwinding.from - Math.max(0, Math.floor((now - unwinding.start) / TICK)))
-      : 0;
   }
 
   #draw(now) {
@@ -188,7 +170,7 @@ export class View {
         this.#drawTurn(Math.max(0, now - this.#turn.start), ball);
       } else {
         cells.forEach((colour, i) => {
-          if (colour !== NONE) ball(colour, this.#spinFrame(i, now), i % width, Math.floor(i / width));
+          if (colour !== NONE) ball(colour, this.#spinner.frame(i, now), i % width, Math.floor(i / width));
         });
       }
     }

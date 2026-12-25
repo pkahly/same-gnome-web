@@ -1,8 +1,8 @@
-/* User interface, ported from upstream/ui.c and upstream/input.c.
+/* Page wiring: input, menus and dialogs, ported from upstream/ui.c and upstream/input.c.
  * Copyright (c) 2004 Callum McKenzie. GPL-2.0-or-later. */
-import { Game, SIZES, findGroup, scoreFor } from './game.js';
-import { addScore } from './scores.js';
-import { load, save } from './storage.js';
+import { Controller } from './controller.js';
+import { SIZES } from './game.js';
+import * as storage from './storage.js';
 import { View } from './view.js';
 
 const THEMES = { stones: 'assets/stones.png', planets: 'assets/planets.png' };
@@ -11,115 +11,34 @@ const $ = (id) => document.getElementById(id);
 const canvas = $('board');
 const view = new View(canvas, $('frame'));
 
-const saved = load('settings', {});
+const saved = storage.load('settings', {});
 const settings = {
   size: Object.hasOwn(SIZES, saved.size) ? saved.size : 'small',
   theme: Object.hasOwn(THEMES, saved.theme) ? saved.theme : 'stones',
   fast: saved.fast === true,
 };
 
-let game;
-let selection = [];
-let cursor = null;
-let hovered = null;
+const controller = new Controller({
+  view,
+  storage,
+  settings,
+  ui: {
+    isPortrait: () => $('frame').clientHeight > $('frame').clientWidth,
+    setMessage,
+    refresh,
+    gameOver: showGameOver,
+  },
+});
 
 function setMessage(text) {
   $('message').textContent = text;
 }
 
-function pointsMessage(count) {
-  if (count < 2) return '';
-  if (count === 2) return 'No points';
-  const points = scoreFor(count);
-  return points === 1 ? '1 point' : `${points} points`;
-}
-
 function refresh() {
+  const { game } = controller;
   $('score').textContent = `Score: ${game.score}`;
   for (const button of document.querySelectorAll('[data-action="undo"]')) button.disabled = !game.canUndo;
   for (const button of document.querySelectorAll('[data-action="redo"]')) button.disabled = !game.canRedo;
-}
-
-function clearSelection() {
-  if (selection.length) view.setSelection([]);
-  selection = [];
-  setMessage('');
-}
-
-/** Select the group at a cell. Returns false if that cell was already selected. */
-function select({ x, y }) {
-  if (selection.includes(y * game.board.width + x)) return false;
-  selection = findGroup(game.board, x, y);
-  view.setSelection(selection.length > 1 ? selection : []);
-  setMessage(pointsMessage(selection.length));
-  return true;
-}
-
-/** Select whatever the keyboard cursor or mouse is resting on. */
-function reselect() {
-  const cell = cursor ?? (hovered && view.cellAt(hovered.x, hovered.y));
-  if (cell) select(cell);
-}
-
-function moveCursor(cell) {
-  cursor = cell;
-  view.setCursor(cell);
-}
-
-function removeSelection() {
-  const removed = selection;
-  const move = game.remove(removed);
-  if (!move) return;
-
-  selection = [];
-  refresh();
-  save('game', game.over ? null : game);
-  const place = game.over ? recordScore() : 0;
-  if (game.cleared) setMessage('1000 point bonus for clearing the board!');
-
-  view.playTurn({
-    removed,
-    moves: move.moves,
-    board: game.board,
-    fast: settings.fast,
-    done() {
-      if (game.over) return showGameOver(place);
-      setMessage('');
-      reselect();
-    },
-  });
-}
-
-function showGame() {
-  selection = [];
-  setMessage('');
-  moveCursor(null);
-  view.setBoard(game.board);
-  refresh();
-}
-
-function newGame() {
-  const { clientWidth, clientHeight } = $('frame');
-  game = Game.create(settings.size, clientHeight > clientWidth);
-  save('game', game);
-  showGame();
-}
-
-function stepHistory(step) {
-  game[step]();
-  selection = [];
-  setMessage('');
-  view.setBoard(game.board);
-  refresh();
-  save('game', game);
-  reselect();
-}
-
-function recordScore() {
-  const all = load('scores', {});
-  const { scores, place } = addScore(all[game.size] ?? [], game.score, new Date().toISOString());
-  save('scores', { ...all, [game.size]: scores });
-  return place;
 }
 
 function openDialog(id) {
@@ -130,7 +49,7 @@ function openDialog(id) {
 
 function fillScores(size, highlight = 0) {
   $('scores-size').value = size;
-  const scores = load('scores', {})[size] ?? [];
+  const scores = storage.load('scores', {})[size] ?? [];
   $('scores-list').replaceChildren(...scores.map(({ score, date }, i) => {
     const row = document.createElement('tr');
     row.classList.toggle('highlight', i + 1 === highlight);
@@ -145,11 +64,12 @@ function showScores() {
   $('scores-heading').textContent = 'Same GNOME Scores';
   $('scores-message').textContent = '';
   $('scores-close').textContent = 'Close';
-  fillScores(game.size);
+  fillScores(controller.game.size);
   openDialog('scores');
 }
 
 function showGameOver(place) {
+  const { game } = controller;
   $('scores-heading').textContent = place ? 'Congratulations!' : 'Game over!';
   $('scores-message').textContent = {
     0: 'Unfortunately your score did not make the top ten.',
@@ -167,10 +87,10 @@ function setTheme(theme) {
 }
 
 const actions = {
-  new: newGame,
+  new: () => controller.newGame(),
   scores: showScores,
-  undo: () => stepHistory('undo'),
-  redo: () => stepHistory('redo'),
+  undo: () => controller.undo(),
+  redo: () => controller.redo(),
   fullscreen: () => (document.fullscreenElement
     ? document.exitFullscreen()
     : document.documentElement.requestFullscreen()),
@@ -181,13 +101,13 @@ const actions = {
 const options = {
   size(value) {
     settings.size = value;
-    newGame();
+    controller.newGame();
   },
   theme: setTheme,
   fast(_, checked) { settings.fast = checked; },
 };
 
-const KEYS = {
+const ARROWS = {
   ArrowUp: [0, -1],
   ArrowDown: [0, 1],
   ArrowLeft: [-1, 0],
@@ -195,45 +115,25 @@ const KEYS = {
 };
 
 function setUpPointer() {
-  const point = (event) => {
-    hovered = event.pointerType === 'mouse' ? { x: event.clientX, y: event.clientY } : null;
-    if (cursor) moveCursor(null);
-    return view.cellAt(event.clientX, event.clientY);
-  };
+  const forward = (method) => (event) =>
+    controller[method](event.clientX, event.clientY, event.pointerType === 'mouse');
+  const press = forward('press');
 
-  canvas.addEventListener('pointermove', (event) => {
-    const cell = point(event);
-    if (!view.animating) select(cell);
-  });
-  // A mouse has already selected by hovering, so it removes on the first press;
-  // touch selects on the first tap and removes on the second.
+  canvas.addEventListener('pointermove', forward('hover'));
   canvas.addEventListener('pointerdown', (event) => {
-    if (event.button !== 0) return;
-    const cell = point(event);
-    if (!view.animating && !select(cell)) removeSelection();
+    if (event.button === 0) press(event);
   });
   canvas.addEventListener('pointerleave', (event) => {
-    if (event.pointerType !== 'mouse') return;
-    hovered = null;
-    if (!view.animating) clearSelection();
+    if (event.pointerType === 'mouse') controller.leave();
   });
 }
 
 function setUpKeyboard() {
   canvas.addEventListener('keydown', (event) => {
     if (event.ctrlKey || event.metaKey || event.altKey) return;
-    if (event.key in KEYS) {
-      const { width, height } = game.board;
-      const [dx, dy] = KEYS[event.key];
-      moveCursor(cursor
-        ? { x: (cursor.x + dx + width) % width, y: (cursor.y + dy + height) % height }
-        : { x: 0, y: 0 });
-      if (!view.animating) select(cursor);
-    } else if (event.key === ' ' || event.key === 'Enter') {
-      if (!view.animating) removeSelection();
-    } else {
-      return;
-    }
+    if (event.key in ARROWS) controller.moveCursor(...ARROWS[event.key]);
+    else if (event.key === ' ' || event.key === 'Enter') controller.removeSelection();
+    else return;
     event.preventDefault();
   });
 
@@ -242,7 +142,8 @@ function setUpKeyboard() {
     const key = event.key.toLowerCase();
     if (key !== 'z' && key !== 'y') return;
     event.preventDefault();
-    stepHistory(key === 'y' || event.shiftKey ? 'redo' : 'undo');
+    if (key === 'y' || event.shiftKey) controller.redo();
+    else controller.undo();
   });
 }
 
@@ -270,7 +171,7 @@ function setUpMenus() {
       input.closest('.menu').hidePopover();
       canvas.focus();
       options[input.name](input.value, input.checked);
-      save('settings', settings);
+      storage.save('settings', settings);
     });
   }
 
@@ -281,7 +182,7 @@ function setUpDialogs() {
   $('scores-size').append(...Object.entries(SIZES).map(([value, { label }]) => new Option(label, value)));
   $('scores-size').addEventListener('change', (event) => fillScores(event.target.value));
   $('scores').addEventListener('close', () => {
-    if (game.over) newGame();
+    if (controller.game.over) controller.newGame();
     canvas.focus();
   });
 }
@@ -292,7 +193,5 @@ setUpMenus();
 setUpDialogs();
 setTheme(settings.theme);
 
-game = Game.fromJSON(load('game', null));
-if (game) showGame();
-else newGame();
+controller.start();
 canvas.focus();

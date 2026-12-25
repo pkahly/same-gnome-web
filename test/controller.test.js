@@ -1,0 +1,179 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { Controller } from '../js/controller.js';
+import { NONE, SIZES } from '../js/game.js';
+
+const { width, height } = SIZES.small;
+
+/** A saved small game whose bottom row starts with the given colours. */
+function savedGame(...bottom) {
+  const cells = Array(width * height).fill(NONE);
+  bottom.forEach((colour, x) => { cells[(height - 1) * width + x] = colour; });
+  return { size: 'small', score: 5, width, height, cells };
+}
+
+/** A started controller with fakes. Client coordinates equal cell coordinates. */
+function setUp({ game = null, portrait = false } = {}) {
+  const data = { game };
+  const log = { message: '', gameOvers: [], refreshes: 0 };
+  const view = {
+    turn: null,
+    selection: [],
+    cursor: null,
+    get animating() { return this.turn !== null; },
+    cellAt: (x, y) => ({ x, y }),
+    setBoard(board) { this.board = board; this.turn = null; this.selection = []; },
+    setSelection(group) { this.selection = group; },
+    setCursor(cell) { this.cursor = cell; },
+    playTurn(turn) { this.turn = turn; this.selection = []; },
+    finish() {
+      const { turn } = this;
+      this.turn = null;
+      turn?.done();
+    },
+  };
+  const controller = new Controller({
+    view,
+    storage: {
+      load: (key, fallback) => data[key] ?? fallback,
+      save: (key, value) => { data[key] = JSON.parse(JSON.stringify(value)); },
+    },
+    settings: { size: 'small', fast: false },
+    ui: {
+      isPortrait: () => portrait,
+      setMessage: (text) => { log.message = text; },
+      refresh: () => { log.refreshes++; },
+      gameOver: (place) => log.gameOvers.push(place),
+    },
+  });
+  controller.start();
+  const y = height - 1;
+  return {
+    controller, view, data, log,
+    hover: (x) => controller.hover(x, y, true),
+    click: (x) => { controller.hover(x, y, true); controller.press(x, y, true); },
+    tap: (x) => controller.press(x, y, false),
+  };
+}
+
+test('start restores a saved game', () => {
+  const { controller, view } = setUp({ game: savedGame(0, 0, 1) });
+  assert.equal(controller.game.score, 5);
+  assert.equal(view.board, controller.game.board);
+});
+
+test('start without a saved game creates and saves one', () => {
+  const { controller, data } = setUp({ portrait: true });
+  assert.deepEqual([controller.game.board.width, controller.game.board.height], [height, width]);
+  assert.deepEqual(data.game.cells, controller.game.board.cells);
+});
+
+test('hovering selects a group and reports its points', () => {
+  const { hover, view, log } = setUp({ game: savedGame(0, 0, 0, 1, 1, 2) });
+  hover(0);
+  assert.equal(view.selection.length, 3);
+  assert.equal(log.message, '1 point');
+  hover(3);
+  assert.equal(log.message, 'No points');
+  hover(5);
+  assert.deepEqual([view.selection, log.message], [[], '']);
+});
+
+test('leaving the board clears the selection', () => {
+  const { controller, hover, view, log } = setUp({ game: savedGame(0, 0, 0) });
+  hover(0);
+  controller.leave();
+  assert.deepEqual([view.selection, log.message], [[], '']);
+});
+
+test('a mouse removes a hovered group on the first click', () => {
+  const { click, view } = setUp({ game: savedGame(0, 0, 1, 1) });
+  click(0);
+  assert.equal(view.animating, true);
+});
+
+test('touch selects on the first tap and removes on the second', () => {
+  const { tap, view } = setUp({ game: savedGame(0, 0, 1, 1) });
+  tap(0);
+  assert.deepEqual([view.selection.length, view.animating], [2, false]);
+  tap(1);
+  assert.equal(view.animating, true);
+});
+
+test('the keyboard cursor starts at the origin, wraps and selects', () => {
+  const { controller, view } = setUp({ game: savedGame(0, 0, 1) });
+  controller.moveCursor(0, -1);
+  assert.deepEqual(view.cursor, { x: 0, y: 0 });
+  controller.moveCursor(0, -1);
+  assert.deepEqual(view.cursor, { x: 0, y: height - 1 });
+  assert.equal(view.selection.length, 2);
+  controller.removeSelection();
+  assert.equal(view.animating, true);
+});
+
+test('pointing hides the keyboard cursor', () => {
+  const { controller, view, hover } = setUp({ game: savedGame(0, 0, 1) });
+  controller.moveCursor(0, 0);
+  hover(0);
+  assert.equal(view.cursor, null);
+});
+
+test('input during an animation does not select or remove', () => {
+  const { click, view } = setUp({ game: savedGame(0, 0, 1, 1) });
+  click(0);
+  const { turn } = view;
+  click(2);
+  assert.equal(view.turn, turn);
+  assert.deepEqual(view.selection, []);
+});
+
+test('the group under the mouse is selected after a turn', () => {
+  const { click, view } = setUp({ game: savedGame(0, 0, 1, 1) });
+  click(0);
+  view.finish();
+  assert.equal(view.selection.length, 2);
+});
+
+test('undo during an animation cancels it and restores the board', () => {
+  const { controller, click, view, data } = setUp({ game: savedGame(0, 0, 1, 1) });
+  const { board } = controller.game;
+  click(0);
+  controller.undo();
+  assert.equal(view.animating, false);
+  assert.equal(view.board, board);
+  assert.deepEqual(data.game.cells, board.cells);
+  controller.redo();
+  assert.notEqual(view.board, board);
+});
+
+test('the last move records a score, clears the save and ends the game', () => {
+  const { click, view, data, log } = setUp({ game: savedGame(0, 0, 1) });
+  click(0);
+  assert.equal(data.game, null);
+  assert.deepEqual(data.scores.small.map((s) => s.score), [5]);
+  assert.deepEqual(log.gameOvers, []);
+  view.finish();
+  assert.deepEqual(log.gameOvers, [1]);
+});
+
+test('clearing the board announces the bonus', () => {
+  const { click, log } = setUp({ game: savedGame(0, 0) });
+  click(0);
+  assert.match(log.message, /1000 point bonus/);
+});
+
+test('undo after the last move does not interrupt the end of the game', () => {
+  const { controller, click, view, data, log } = setUp({ game: savedGame(0, 0, 1) });
+  click(0);
+  controller.undo();
+  assert.equal(data.game, null);
+  view.finish();
+  assert.deepEqual(log.gameOvers, [1]);
+});
+
+test('redo with nothing to redo does not interrupt an animation', () => {
+  const { controller, click, view } = setUp({ game: savedGame(0, 0, 1, 1) });
+  click(0);
+  controller.redo();
+  assert.equal(view.animating, true);
+});

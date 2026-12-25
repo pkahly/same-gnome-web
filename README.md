@@ -25,7 +25,8 @@ Plain ES modules with no dependencies or build step.
     python3 -m http.server       # then open http://localhost:8000
 
 - `js/game.js`: rules, scoring, undo
-- `js/timeline.js`: animation timing
+- `js/controller.js`: game flow, selection, saving
+- `js/timeline.js`, `js/spinner.js`: animation timing
 - `js/scores.js`, `js/storage.js`: high scores and persistence
 - `js/view.js`: canvas rendering
 - `js/main.js`: input, menus, dialogs
