@@ -17,6 +17,7 @@ export class View {
   #ctx;
   #container;
   #sheet = null;
+  #loading = null;
   #tiles = null;
   #tile = 0;
   #board = null;
@@ -35,10 +36,17 @@ export class View {
 
   get animating() { return this.#turn !== null; }
 
+  /** Load a theme. A later call supersedes one still loading. */
   async setTheme(url) {
     const sheet = new Image();
     sheet.src = url;
-    await sheet.decode();
+    this.#loading = sheet;
+    try {
+      await sheet.decode();
+    } catch (error) {
+      if (this.#loading === sheet) throw error;
+    }
+    if (this.#loading !== sheet) return;
     this.#sheet = sheet;
     this.#tiles = null;
     this.#invalidate();

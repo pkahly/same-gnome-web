@@ -9,3 +9,11 @@ export function addScore(scores, score, date) {
     place: index < MAX_SCORES ? index + 1 : 0,
   };
 }
+
+const isScore = (entry) => Number.isInteger(entry?.score) && !Number.isNaN(Date.parse(entry.date));
+
+/** The valid entries for a board size in stored scores, which may be malformed. */
+export function scoresFor(stored, size) {
+  const scores = stored?.[size];
+  return Array.isArray(scores) ? scores.filter(isScore) : [];
+}

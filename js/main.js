@@ -2,6 +2,7 @@
  * Copyright (c) 2004 Callum McKenzie. GPL-2.0-or-later. */
 import { Controller } from './controller.js';
 import { SIZES } from './game.js';
+import { scoresFor } from './scores.js';
 import * as storage from './storage.js';
 import { View } from './view.js';
 
@@ -49,7 +50,7 @@ function openDialog(id) {
 
 function fillScores(size, highlight = 0) {
   $('scores-size').value = size;
-  const scores = storage.load('scores', {})[size] ?? [];
+  const scores = scoresFor(storage.load('scores', {}), size);
   $('scores-list').replaceChildren(...scores.map(({ score, date }, i) => {
     const row = document.createElement('tr');
     row.classList.toggle('highlight', i + 1 === highlight);
@@ -148,6 +149,13 @@ function setUpKeyboard() {
 }
 
 function setUpMenus() {
+  $('menu-size').append(...Object.entries(SIZES).map(([value, { label }]) => {
+    const item = document.createElement('label');
+    const input = Object.assign(document.createElement('input'), { type: 'radio', name: 'size', value });
+    item.append(input, ` ${label}`);
+    return item;
+  }));
+
   for (const menu of document.querySelectorAll('.menu')) {
     const button = document.querySelector(`[popovertarget="${menu.id}"]`);
     menu.addEventListener('beforetoggle', () => {

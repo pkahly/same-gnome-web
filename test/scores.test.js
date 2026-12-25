@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { addScore } from '../js/scores.js';
+import { addScore, scoresFor } from '../js/scores.js';
 
 const list = (...scores) => scores.map((score) => ({ score, date: 'd' }));
 
@@ -22,4 +22,19 @@ test('only ten scores are kept', () => {
   assert.equal(good.place, 1);
   assert.deepEqual(good.scores, list(11, 10, 9, 8, 7, 6, 5, 4, 3, 2));
   assert.deepEqual(addScore(full, 1, 'd'), { scores: full, place: 0 });
+});
+
+test('stored scores are read by size', () => {
+  const small = [{ score: 5, date: '2026-01-02T03:04:05.000Z' }];
+  assert.deepEqual(scoresFor({ small }, 'small'), small);
+  assert.deepEqual(scoresFor({ small }, 'large'), []);
+});
+
+test('malformed stored scores are ignored', () => {
+  for (const bad of [null, 'junk', 7, { small: 'junk' }, { small: { score: 1 } }])
+    assert.deepEqual(scoresFor(bad, 'small'), [], JSON.stringify(bad));
+
+  const good = { score: 5, date: '2026-01-02T03:04:05.000Z' };
+  const small = [null, 3, { score: 'x', date: good.date }, { score: 4, date: 'never' }, { score: 4 }, good];
+  assert.deepEqual(scoresFor({ small }, 'small'), [good]);
 });

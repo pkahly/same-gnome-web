@@ -9,7 +9,7 @@ export const SIZES = {
   large: { label: 'Large', width: 45, height: 30, colours: 4 },
 };
 
-const CLEAR_BONUS = 1000;
+export const CLEAR_BONUS = 1000;
 
 /** A board is {width, height, cells}, with cells in row order from the top. */
 export function newBoard(width, height, colours, random = Math.random) {
@@ -63,6 +63,8 @@ export function collapse({ width, height, cells }) {
   return { board: { width, height, cells: after }, moves };
 }
 
+const isEmpty = ({ cells }) => cells.every((c) => c === NONE);
+
 export function hasMoves({ width, cells }) {
   return cells.some((colour, i) => colour !== NONE && (
     ((i + 1) % width !== 0 && cells[i + 1] === colour) || cells[i + width] === colour
@@ -87,7 +89,7 @@ export class Game {
 
   get board() { return this.#history[this.#position].board; }
   get score() { return this.#history[this.#position].score; }
-  get cleared() { return this.board.cells.every((c) => c === NONE); }
+  get cleared() { return isEmpty(this.board); }
   get over() { return !hasMoves(this.board); }
   get canUndo() { return this.#position > 0 && !this.over; }
   get canRedo() { return this.#position < this.#history.length - 1; }
@@ -95,18 +97,17 @@ export class Game {
   undo() { if (this.canUndo) this.#position--; }
   redo() { if (this.canRedo) this.#position++; }
 
-  /** Remove a group from findGroup(). Returns {points, moves}, or null if it is too small. */
+  /** Remove a group from findGroup(). Returns the moves from collapse(), or null if it is too small. */
   remove(group) {
     if (group.length < 2) return null;
     const cells = [...this.board.cells];
     for (const i of group) cells[i] = NONE;
 
     const { board, moves } = collapse({ ...this.board, cells });
-    const points = scoreFor(group.length);
-    const bonus = board.cells.every((c) => c === NONE) ? CLEAR_BONUS : 0;
-    const score = this.score + points + bonus;
+    const bonus = isEmpty(board) ? CLEAR_BONUS : 0;
+    const score = this.score + scoreFor(group.length) + bonus;
     this.#history.splice(++this.#position, Infinity, { board, score });
-    return { points, moves };
+    return moves;
   }
 
   toJSON() {

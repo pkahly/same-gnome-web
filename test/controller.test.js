@@ -13,8 +13,8 @@ function savedGame(...bottom) {
 }
 
 /** A started controller with fakes. Client coordinates equal cell coordinates. */
-function setUp({ game = null, portrait = false } = {}) {
-  const data = { game };
+function setUp({ game = null, scores = null, portrait = false } = {}) {
+  const data = { game, scores };
   const log = { message: '', gameOvers: [], refreshes: 0 };
   const view = {
     turn: null,
@@ -152,6 +152,13 @@ test('the last move records a score, clears the save and ends the game', () => {
   assert.equal(data.game, null);
   assert.deepEqual(data.scores.small.map((s) => s.score), [5]);
   assert.deepEqual(log.gameOvers, []);
+  view.finish();
+  assert.deepEqual(log.gameOvers, [1]);
+});
+
+test('malformed stored scores do not stop the game from ending', () => {
+  const { click, view, log } = setUp({ game: savedGame(0, 0, 1), scores: { small: 'junk' } });
+  click(0);
   view.finish();
   assert.deepEqual(log.gameOvers, [1]);
 });

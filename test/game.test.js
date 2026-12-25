@@ -116,12 +116,16 @@ test('moves are available only while two neighbours match', () => {
 
 test('removing a group updates the board and score', () => {
   const g = game('0120', '0012');
-  const move = g.remove(findGroup(g.board, 0, 0));
-  assert.equal(move.points, 1);
+  g.remove(findGroup(g.board, 0, 0));
   assert.equal(g.score, 1);
   // Column 0 empties, so everything slides left.
   assert.deepEqual(g.board, board('_20_', '112_'));
   assert.equal(g.over, false);
+});
+
+test('removing a group returns the moves of the remaining balls', () => {
+  const g = game('001');
+  assert.deepEqual(g.remove([0, 1]), [{ colour: 1, fromX: 2, toX: 0, fromY: 0, toY: 0 }]);
 });
 
 test('single balls cannot be removed', () => {

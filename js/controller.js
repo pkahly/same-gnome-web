@@ -1,7 +1,7 @@
 /* Game flow, ported from upstream/ui.c and upstream/input.c.
  * Copyright (c) 2004 Callum McKenzie. GPL-2.0-or-later. */
-import { Game, findGroup, scoreFor } from './game.js';
-import { addScore } from './scores.js';
+import { CLEAR_BONUS, Game, findGroup, scoreFor } from './game.js';
+import { addScore, scoresFor } from './scores.js';
 
 function pointsMessage(count) {
   if (count < 2) return '';
@@ -91,18 +91,18 @@ export class Controller {
     if (this.#view.animating) return;
     const game = this.#game;
     const removed = this.#selection;
-    const move = game.remove(removed);
-    if (!move) return;
+    const moves = game.remove(removed);
+    if (!moves) return;
 
     this.#selection = [];
     this.#ui.refresh();
     this.#storage.save('game', game.over ? null : game);
     const place = game.over ? this.#recordScore() : 0;
-    if (game.cleared) this.#ui.setMessage('1000 point bonus for clearing the board!');
+    if (game.cleared) this.#ui.setMessage(`${CLEAR_BONUS} point bonus for clearing the board!`);
 
     this.#view.playTurn({
       removed,
-      moves: move.moves,
+      moves,
       board: game.board,
       fast: this.#settings.fast,
       done: () => {
@@ -161,7 +161,7 @@ export class Controller {
   #recordScore() {
     const { size, score } = this.#game;
     const all = this.#storage.load('scores', {});
-    const { scores, place } = addScore(all[size] ?? [], score, new Date().toISOString());
+    const { scores, place } = addScore(scoresFor(all, size), score, new Date().toISOString());
     this.#storage.save('scores', { ...all, [size]: scores });
     return place;
   }
