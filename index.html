@@ -1,0 +1,97 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#edeceb">
+<meta name="description" content="Same GNOME, the classic GNOME Games puzzle, in your browser.">
+<title>Same GNOME</title>
+<link rel="icon" href="assets/icon.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="assets/icon-180.png">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="stylesheet" href="style.css">
+<script type="module" src="js/main.js"></script>
+</head>
+<body>
+<nav id="menubar">
+  <button popovertarget="menu-game">Game</button>
+  <button popovertarget="menu-view">View</button>
+  <button popovertarget="menu-size">Size</button>
+  <button popovertarget="menu-help">Help</button>
+  <span class="spacer"></span>
+  <button class="tool" data-action="undo" aria-label="Undo move" title="Undo move (Ctrl+Z)">↶</button>
+  <button class="tool" data-action="redo" aria-label="Redo move" title="Redo move (Ctrl+Shift+Z)">↷</button>
+</nav>
+
+<div class="menu" id="menu-game" popover>
+  <button data-action="new">New Game</button>
+  <button data-action="scores">Scores</button>
+  <hr>
+  <button data-action="undo">Undo Move</button>
+  <button data-action="redo">Redo Move</button>
+</div>
+<div class="menu" id="menu-view" popover>
+  <button data-action="fullscreen">Fullscreen</button>
+  <label><input type="checkbox" name="fast"> Fast Animation</label>
+  <hr>
+  <label><input type="radio" name="theme" value="stones"> Stones</label>
+  <label><input type="radio" name="theme" value="planets"> Planets</label>
+</div>
+<div class="menu" id="menu-size" popover>
+  <label><input type="radio" name="size" value="small"> Small</label>
+  <label><input type="radio" name="size" value="medium"> Medium</label>
+  <label><input type="radio" name="size" value="large"> Large</label>
+</div>
+<div class="menu" id="menu-help" popover>
+  <button data-action="help">Contents</button>
+  <button data-action="about">About</button>
+</div>
+
+<main id="frame">
+  <canvas id="board" tabindex="0" aria-label="Game board. Use the arrow keys to move and Space to remove a group."></canvas>
+</main>
+
+<footer id="statusbar">
+  <span id="message" role="status"></span>
+  <span id="score"></span>
+</footer>
+
+<dialog id="scores">
+  <h2 id="scores-heading"></h2>
+  <p id="scores-message"></p>
+  <label>Size: <select id="scores-size"></select></label>
+  <table>
+    <thead><tr><th>Rank</th><th>Score</th><th>Date</th></tr></thead>
+    <tbody id="scores-list"></tbody>
+  </table>
+  <p id="scores-empty">No scores yet.</p>
+  <form method="dialog"><button id="scores-close" autofocus></button></form>
+</dialog>
+
+<dialog id="help">
+  <h2>Playing Same GNOME</h2>
+  <p>Remove as many objects as possible in as few moves as possible. Adjacent objects of the same
+    type are removed as a group. The rest fall down to fill the gaps, and when a whole column is
+    cleared the columns to its right slide left. You cannot remove single objects.</p>
+  <ul>
+    <li><b>Touch:</b> tap a group to select it, then tap it again to remove it.</li>
+    <li><b>Mouse:</b> point at a group and click.</li>
+    <li><b>Keyboard:</b> move with the arrow keys and press Space or Enter.</li>
+  </ul>
+  <p>A group of <i>n</i> objects scores (<i>n</i> − 2)² points, so bigger groups are always better.
+    Clearing the board earns a 1000 point bonus.</p>
+  <form method="dialog"><button autofocus>Close</button></form>
+</dialog>
+
+<dialog id="about">
+  <img src="assets/icon.svg" alt="" width="64" height="64">
+  <h2>Same GNOME</h2>
+  <p>“I want to play that game! You know, they all go whirly-round and you click on them and they
+    vanish!”</p>
+  <p>Copyright © 2008 Callum McKenzie. Web port of the game from GNOME Games 2.28.2.</p>
+  <p>Free software under the <a href="LICENSE">GNU GPL</a>, version 2 or later.
+    <a href="https://github.com/pkahly/same-gnome-web">Source code</a></p>
+  <form method="dialog"><button autofocus>Close</button></form>
+</dialog>
+</body>
+</html>
