@@ -13,9 +13,9 @@ function savedGame(...bottom) {
 }
 
 /** A started controller with fakes. Client coordinates equal cell coordinates. */
-function setUp({ game = null, scores = null, portrait = false } = {}) {
+function setUp({ game = null, scores = null, portrait = false, fast = false } = {}) {
   const data = { game, scores };
-  const log = { message: '', gameOvers: [], refreshes: 0 };
+  const log = { message: '', gameOvers: [], shown: null };
   const view = {
     turn: null,
     selection: [],
@@ -38,11 +38,14 @@ function setUp({ game = null, scores = null, portrait = false } = {}) {
       load: (key, fallback) => data[key] ?? fallback,
       save: (key, value) => { data[key] = JSON.parse(JSON.stringify(value)); },
     },
-    settings: { size: 'small', fast: false },
+    settings: { size: 'small', fast },
     ui: {
       isPortrait: () => portrait,
       setMessage: (text) => { log.message = text; },
-      refresh: () => { log.refreshes++; },
+      refresh: () => {
+        const { score, canUndo, canRedo } = controller.game;
+        log.shown = { score, canUndo, canRedo };
+      },
       gameOver: (place) => log.gameOvers.push(place),
     },
   });
@@ -183,4 +186,56 @@ test('redo with nothing to redo does not interrupt an animation', () => {
   click(0);
   controller.redo();
   assert.equal(view.animating, true);
+});
+
+test('the page shows the score and undo state after every step', () => {
+  const { controller, click, log } = setUp({ game: savedGame(0, 0, 0, 1, 1) });
+  assert.deepEqual(log.shown, { score: 5, canUndo: false, canRedo: false });
+  click(0);
+  assert.deepEqual(log.shown, { score: 6, canUndo: true, canRedo: false });
+  controller.undo();
+  assert.deepEqual(log.shown, { score: 5, canUndo: false, canRedo: true });
+  controller.redo();
+  assert.deepEqual(log.shown, { score: 6, canUndo: true, canRedo: false });
+});
+
+test('the group under the mouse is selected after undo', () => {
+  const { controller, click, view } = setUp({ game: savedGame(0, 0, 1, 1) });
+  click(0);
+  controller.undo();
+  assert.equal(view.selection.length, 2);
+});
+
+test('nothing is selected after a turn once the mouse has left', () => {
+  const { controller, click, view, log } = setUp({ game: savedGame(0, 0, 1, 1) });
+  click(0);
+  controller.leave();
+  view.finish();
+  assert.deepEqual([view.selection, log.message], [[], '']);
+});
+
+test('a turn follows the animation speed setting', () => {
+  for (const fast of [false, true]) {
+    const { click, view } = setUp({ game: savedGame(0, 0, 1, 1), fast });
+    click(0);
+    assert.equal(view.turn.fast, fast);
+  }
+});
+
+test('a new score keeps the scores of other sizes', () => {
+  const medium = [{ score: 9, date: '2026-01-02T03:04:05.000Z' }];
+  const { click, data } = setUp({ game: savedGame(0, 0, 1), scores: { medium } });
+  click(0);
+  assert.deepEqual(data.scores.medium, medium);
+  assert.equal(data.scores.small.length, 1);
+});
+
+test('a new game hides the keyboard cursor and clears the selection', () => {
+  const { controller, hover, view, log } = setUp({ game: savedGame(0, 0, 0) });
+  hover(0);
+  controller.moveCursor(0, 0);
+  controller.moveCursor(0, -1);
+  assert.equal(log.message, '1 point');
+  controller.newGame();
+  assert.deepEqual([view.cursor, view.selection, log.message], [null, [], '']);
 });

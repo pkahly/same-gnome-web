@@ -37,3 +37,7 @@ test('a move with nothing to drop ends with the fade', () => {
   const t = new Timeline([], false);
   assert.equal(t.end, t.fadeEnd);
 });
+
+test('fast animation fades in one tick', () => {
+  assert.equal(new Timeline([], true).end, TICK);
+});

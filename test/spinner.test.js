@@ -45,3 +45,12 @@ test('the last redraw of a spin-back shows the ball at rest', () => {
     assert.equal(drawn, 0, `deselected after ${hold} ms`);
   }
 });
+
+test('a ball deselected twice in a row follows the latest spin-back', () => {
+  const s = new Spinner();
+  s.select([3], 0);
+  s.select([], 4 * TICK);
+  s.select([3], 5 * TICK);
+  s.select([], 6 * TICK);
+  assert.equal(s.frame(3, 6 * TICK), 1);
+});
