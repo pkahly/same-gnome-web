@@ -26,6 +26,11 @@ Plain ES modules with no runtime dependencies or build step.
     node --test                  # unit tests
     python3 -m http.server       # then open http://localhost:8000
 
+After changing a script or the stylesheet, update the versions in `index.html` that keep browsers from
+using stale cached files. A unit test checks them.
+
+    node scripts/version.js
+
 The browser tests in `e2e/` use [Playwright](https://playwright.dev):
 
     npm ci                       # or: corepack npm@10 ci

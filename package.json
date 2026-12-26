@@ -4,6 +4,7 @@
   "license": "GPL-2.0-or-later",
   "type": "module",
   "scripts": {
+    "stamp": "node scripts/version.js",
     "test": "node --test",
     "test:browser": "playwright test"
   },

@@ -79,6 +79,16 @@ test('a first visit starts a small game', async ({ game }) => {
   expect((await game.stored('game')).cells).toHaveLength(width * height);
 });
 
+test('every script and stylesheet is requested by version', async ({ game, page }) => {
+  const urls = [];
+  page.on('request', (request) => urls.push(request.url()));
+  await game.open();
+  await expect(game.score).toHaveText('0');
+  const code = urls.filter((url) => /\.(js|css)\b/.test(url));
+  expect(code.length).toBeGreaterThan(2);
+  expect(code.filter((url) => !/\?v=[0-9a-f]{8}$/.test(url))).toEqual([]);
+});
+
 test('a mouse click removes a group, with undo and redo', async ({ game, page }) => {
   await game.openRow([0, 0, 0, 1, 1]);
   await game.hover(0);
