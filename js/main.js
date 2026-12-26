@@ -16,9 +16,13 @@ const $ = (id) => document.getElementById(id);
 const canvas = $('board');
 const view = new View(canvas, $('frame'), () => matchMedia('(prefers-reduced-motion: reduce)').matches);
 
+/** A touch screen in one of the compact layouts in style.css. */
+const PHONE = '(pointer: coarse) and ((max-width: 640px) or ((max-height: 480px) and (orientation: landscape)))';
+const defaultSize = matchMedia(PHONE).matches ? 'tiny' : 'small';
+
 const saved = storage.load('settings', {});
 const settings = {
-  size: Object.hasOwn(SIZES, saved.size) ? saved.size : 'small',
+  size: Object.hasOwn(SIZES, saved.size) ? saved.size : defaultSize,
   theme: Object.hasOwn(THEMES, saved.theme) ? saved.theme : 'shapes',
   classic: saved.classic === true,
 };

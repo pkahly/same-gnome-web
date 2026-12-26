@@ -272,8 +272,43 @@ test.describe('with touch', () => {
   });
 
   test('a new game in a portrait window is portrait', async ({ game }) => {
-    await game.open();
+    await game.open({ settings: { size: 'small' } });
     const { width: columns, height: rows } = await game.stored('game');
     expect([columns, rows]).toEqual([height, width]);
   });
+});
+
+test.describe('the default size', () => {
+  /** Check the size of the first game in a window of the given dimensions. */
+  async function expectSize(game, page, [w, h], size) {
+    await page.setViewportSize({ width: w, height: h });
+    await game.open();
+    await expect(page.locator(`input[name=size][value=${size}]`)).toBeChecked();
+    expect((await game.stored('game')).size).toBe(size);
+  }
+
+  test('is small in a narrow window with a mouse', ({ game, page }) => expectSize(game, page, [390, 700], 'small'));
+
+  test.describe('with touch', () => {
+    test.use({ hasTouch: true });
+
+    test('is tiny on a portrait phone', ({ game, page }) => expectSize(game, page, [390, 700], 'tiny'));
+    test('is tiny on a landscape phone', ({ game, page }) => expectSize(game, page, [844, 390], 'tiny'));
+    test('is small on a tablet', ({ game, page }) => expectSize(game, page, [768, 1024], 'small'));
+
+    test('gives way to a stored size', async ({ game, page }) => {
+      await page.setViewportSize({ width: 390, height: 700 });
+      await game.open({ settings: { size: 'small' } });
+      expect((await game.stored('game')).size).toBe('small');
+    });
+  });
+});
+
+test('the size labels fit on a narrow phone', async ({ game, page }) => {
+  await page.setViewportSize({ width: 320, height: 560 });
+  await game.open();
+  await game.press('Settings');
+  const overflowing = await page.locator('#settings .segments label').evaluateAll((labels) =>
+    labels.filter((label) => label.scrollWidth > label.clientWidth).map((label) => label.textContent));
+  expect(overflowing).toEqual([]);
 });

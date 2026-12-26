@@ -1,8 +1,8 @@
 # Same GNOME for the web
 
 A browser port of Same GNOME, the SameGame puzzle from GNOME Games. It keeps the original rules,
-scoring, themes and board sizes in an interface made for the web, and works with mouse, keyboard and
-touch.
+scoring, themes and board sizes, plus a tiny board for phones, in an interface made for the web, and
+works with mouse, keyboard and touch.
 
 ## Playing
 
@@ -48,6 +48,7 @@ To host it, set GitHub Pages to deploy from the root of the `master` branch.
 
 ## Differences from the original
 
+- A Tiny board size, 12 × 8, is new. It is the default on phones.
 - When a new game starts in a portrait window, the board's width and height are swapped.
 - Undo during an animation can be redone.
 - Turns animate faster. Settings has a switch for the original speed.

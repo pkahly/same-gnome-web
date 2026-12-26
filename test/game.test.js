@@ -23,6 +23,11 @@ test('sizes match the original game', () => {
   assert.deepEqual(SIZES.large, { label: 'Large', width: 45, height: 30, colours: 4 });
 });
 
+test('the tiny size has fewer cells than the small one', () => {
+  assert.deepEqual(SIZES.tiny, { label: 'Tiny', width: 12, height: 8, colours: 3 });
+  assert.equal(Object.keys(SIZES)[0], 'tiny');
+});
+
 test('a group of n scores (n - 2)^2', () => {
   assert.deepEqual([0, 1, 2, 3, 4, 9, 34].map(scoreFor), [0, 0, 0, 1, 4, 49, 1024]);
 });

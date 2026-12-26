@@ -4,6 +4,7 @@
 export const NONE = -1;
 
 export const SIZES = {
+  tiny: { label: 'Tiny', width: 12, height: 8, colours: 3 },
   small: { label: 'Small', width: 15, height: 10, colours: 3 },
   medium: { label: 'Medium', width: 30, height: 20, colours: 4 },
   large: { label: 'Large', width: 45, height: 30, colours: 4 },
