@@ -3,7 +3,8 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<meta name="theme-color" content="#edeceb">
+<meta name="theme-color" content="#ffffff" media="(prefers-color-scheme: light)">
+<meta name="theme-color" content="#131117" media="(prefers-color-scheme: dark)">
 <meta name="description" content="Same GNOME, the classic GNOME Games puzzle, in your browser.">
 <title>Same GNOME</title>
 <link rel="icon" href="assets/icon.svg" type="image/svg+xml">
@@ -13,81 +14,93 @@
 <script type="module" src="js/main.js"></script>
 </head>
 <body>
-<nav id="menubar">
-  <button popovertarget="menu-game">Game</button>
-  <button popovertarget="menu-view">View</button>
-  <button popovertarget="menu-size">Size</button>
-  <button popovertarget="menu-help">Help</button>
-  <span class="spacer"></span>
-  <button class="tool" data-action="undo" aria-label="Undo move" title="Undo move (Ctrl+Z)">↶</button>
-  <button class="tool" data-action="redo" aria-label="Redo move" title="Redo move (Ctrl+Shift+Z)">↷</button>
-</nav>
+<svg hidden>
+  <symbol id="i-undo" viewBox="0 0 24 24"><path d="M8 5 4 9l4 4M4 9h10a5 5 0 0 1 0 10H9"/></symbol>
+  <symbol id="i-redo" viewBox="0 0 24 24"><path d="m16 5 4 4-4 4M20 9H10a5 5 0 0 0 0 10h5"/></symbol>
+  <symbol id="i-scores" viewBox="0 0 24 24"><path d="M4 20v-7h5v7M9 20V5h6v15M15 20v-9h5v9M3 20h18"/></symbol>
+  <symbol id="i-help" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M9.5 9.5a2.5 2.5 0 1 1 3.6 2.2c-.8.4-1.1.9-1.1 1.8M12 16.8v.1"/></symbol>
+  <symbol id="i-settings" viewBox="0 0 24 24"><path d="M4 8h8M18 8h2M4 16h2M12 16h8"/><circle cx="15" cy="8" r="3"/><circle cx="9" cy="16" r="3"/></symbol>
+  <symbol id="i-fullscreen" viewBox="0 0 24 24"><path d="M4 9V4h5M15 4h5v5M20 15v5h-5M9 20H4v-5"/></symbol>
+  <symbol id="i-close" viewBox="0 0 24 24"><path d="m6 6 12 12M18 6 6 18"/></symbol>
+</svg>
 
-<div class="menu" id="menu-game" popover>
-  <button data-action="new">New Game</button>
-  <button data-action="scores">Scores</button>
-  <hr>
-  <button data-action="undo">Undo Move</button>
-  <button data-action="redo">Redo Move</button>
-</div>
-<div class="menu" id="menu-view" popover>
-  <button data-action="fullscreen">Fullscreen</button>
-  <label><input type="checkbox" name="fast"> Fast Animation</label>
-  <hr>
-  <label><input type="radio" name="theme" value="stones"> Stones</label>
-  <label><input type="radio" name="theme" value="planets"> Planets</label>
-</div>
-<div class="menu" id="menu-size" popover></div>
-<div class="menu" id="menu-help" popover>
-  <button data-action="help">Contents</button>
-  <button data-action="about">About</button>
-</div>
+<header>
+  <h1><img src="assets/icon.svg" alt="" width="32" height="32"><span>Same GNOME</span></h1>
+  <dl>
+    <div><dt>Score</dt><dd id="score"></dd></div>
+    <div><dt>Best</dt><dd id="best"></dd></div>
+  </dl>
+  <nav aria-label="Game">
+    <button class="icon" data-action="fullscreen" aria-label="Fullscreen" title="Fullscreen"><svg><use href="#i-fullscreen"/></svg></button>
+    <button class="icon" data-action="scores" aria-label="High scores" title="High scores"><svg><use href="#i-scores"/></svg></button>
+    <button class="icon" data-action="help" aria-label="How to play" title="How to play"><svg><use href="#i-help"/></svg></button>
+    <button class="icon" data-action="settings" aria-label="Settings" title="Settings"><svg><use href="#i-settings"/></svg></button>
+  </nav>
+</header>
 
 <main id="frame">
-  <canvas id="board" tabindex="0" aria-label="Game board. Use the arrow keys to move and Space to remove a group."></canvas>
+  <div id="surface">
+    <canvas id="board" tabindex="0" aria-label="Game board. Use the arrow keys to move and Space to remove a group."></canvas>
+  </div>
 </main>
 
-<footer id="statusbar">
+<footer>
+  <div class="history">
+    <button class="icon" data-action="undo" aria-label="Undo" title="Undo (Ctrl+Z)"><svg><use href="#i-undo"/></svg></button>
+    <button class="icon" data-action="redo" aria-label="Redo" title="Redo (Ctrl+Shift+Z)"><svg><use href="#i-redo"/></svg></button>
+  </div>
   <span id="message" role="status"></span>
-  <span id="score"></span>
+  <button class="primary" data-action="new">New game</button>
 </footer>
 
-<dialog id="scores">
-  <h2 id="scores-heading"></h2>
-  <p id="scores-message"></p>
-  <label>Size: <select id="scores-size"></select></label>
+<dialog id="settings" closedby="any" aria-labelledby="settings-heading">
+  <form method="dialog"><h2 id="settings-heading">Settings</h2><button class="icon" aria-label="Close"><svg><use href="#i-close"/></svg></button></form>
+  <fieldset>
+    <legend>Board size</legend>
+    <div class="segments" data-sizes="size"></div>
+    <p class="note">A different size starts a new game when you close settings.</p>
+  </fieldset>
+  <fieldset>
+    <legend>Theme</legend>
+    <div id="themes"></div>
+  </fieldset>
+  <label class="switch"><span>Original animation speed</span><input type="checkbox" role="switch" name="classic"></label>
+</dialog>
+
+<dialog id="scores" closedby="any" aria-labelledby="scores-heading">
+  <form method="dialog"><h2 id="scores-heading"></h2><button class="icon" aria-label="Close"><svg><use href="#i-close"/></svg></button></form>
+  <div id="result">
+    <p id="result-score"></p>
+    <p id="result-place"></p>
+  </div>
+  <div class="segments" id="scores-size" role="group" aria-label="Board size" data-sizes="scores-size"></div>
   <table>
     <thead><tr><th>Rank</th><th>Score</th><th>Date</th></tr></thead>
     <tbody id="scores-list"></tbody>
   </table>
-  <p id="scores-empty">No scores yet.</p>
-  <form method="dialog"><button id="scores-close" autofocus></button></form>
+  <p id="scores-empty">No scores yet. Finish a game at this size to set one.</p>
+  <form method="dialog" id="scores-new"><button class="primary" autofocus>New game</button></form>
 </dialog>
 
-<dialog id="help">
-  <h2>Playing Same GNOME</h2>
-  <p>Remove as many objects as possible in as few moves as possible. Adjacent objects of the same
-    type are removed as a group. The rest fall down to fill the gaps, and when a whole column is
-    cleared the columns to its right slide left. You cannot remove single objects.</p>
-  <ul>
-    <li><b>Touch:</b> tap a group to select it, then tap it again to remove it.</li>
-    <li><b>Mouse:</b> point at a group and click.</li>
-    <li><b>Keyboard:</b> move with the arrow keys and press Space or Enter.</li>
-  </ul>
-  <p>A group of <i>n</i> objects scores (<i>n</i> − 2)² points, so bigger groups are always better.
-    Clearing the board earns a 1000 point bonus.</p>
-  <form method="dialog"><button autofocus>Close</button></form>
-</dialog>
-
-<dialog id="about">
-  <img src="assets/icon.svg" alt="" width="64" height="64">
-  <h2>Same GNOME</h2>
-  <p>“I want to play that game! You know, they all go whirly-round and you click on them and they
-    vanish!”</p>
-  <p>Copyright © 2008 Callum McKenzie. Web port of the game from GNOME Games 2.28.2.</p>
-  <p>Free software under the <a href="LICENSE">GNU GPL</a>, version 2 or later.
+<dialog id="help" closedby="any" aria-labelledby="help-heading">
+  <form method="dialog"><h2 id="help-heading">How to play</h2><button class="icon" aria-label="Close"><svg><use href="#i-close"/></svg></button></form>
+  <p>Remove groups of two or more touching objects of the same type. The rest fall to fill the gaps,
+    and empty columns close up to the left. The game ends when no groups remain.</p>
+  <dl>
+    <div><dt>Touch</dt><dd>Tap a group to select it, then tap it again to remove it.</dd></div>
+    <div><dt>Mouse</dt><dd>Point at a group and click.</dd></div>
+    <div><dt>Keyboard</dt><dd>Move with the arrow keys and press Space or Enter.</dd></div>
+  </dl>
+  <h3>Scoring</h3>
+  <p>A group of <i>n</i> objects scores (<i>n</i> − 2)² points, so one big group beats several small
+    ones. Clearing the board earns 1000 more.</p>
+  <table>
+    <thead><tr><th>Group</th><td>2</td><td>3</td><td>5</td><td>10</td><td>20</td></tr></thead>
+    <tbody><tr><th>Points</th><td>0</td><td>1</td><td>9</td><td>64</td><td>324</td></tr></tbody>
+  </table>
+  <p class="note">Same GNOME is copyright © 2008 Callum McKenzie. This is a web port of the game from
+    GNOME Games 2.28.2, free software under the <a href="LICENSE">GNU GPL</a>, version 2 or later.
     <a href="https://github.com/pkahly/same-gnome-web">Source code</a></p>
-  <form method="dialog"><button autofocus>Close</button></form>
 </dialog>
 </body>
 </html>

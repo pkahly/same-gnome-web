@@ -2,15 +2,20 @@
  * Copyright (c) 2004 Callum McKenzie. GPL-2.0-or-later. */
 import { NONE } from './game.js';
 import { SPIN_FRAMES, Spinner } from './spinner.js';
-import { FADE_FRAMES, Timeline } from './timeline.js';
+import { Timeline } from './timeline.js';
 
 const COLOURS = 4;
 
-const BACKGROUND = 0x10;
-const GRID = '#505050';
 const CURSOR = '#ffb746';
+const HIGHLIGHT = 'rgb(255 255 255 / 24%)';
 
-const grey = (level) => `rgb(${level} ${level} ${level})`;
+/** Largest tile, in CSS pixels. */
+const MAX_TILE = 72;
+/** Corner radius and margin, as fractions of a tile. */
+const CORNER = 0.24;
+const GAP = 0.05;
+
+const gapFor = (tile) => Math.round(tile * GAP);
 
 export class View {
   #canvas;
@@ -23,14 +28,18 @@ export class View {
   #board = null;
   #turn = null;
   #spinner = new Spinner();
+  #selection = [];
+  #reducedMotion;
   #cursor = null;
   #frameRequest = 0;
   #dirty = false;
 
-  constructor(canvas, container) {
+  /** `reducedMotion` returns whether to skip animation. */
+  constructor(canvas, container, reducedMotion = () => false) {
     this.#canvas = canvas;
     this.#ctx = canvas.getContext('2d');
     this.#container = container;
+    this.#reducedMotion = reducedMotion;
     new ResizeObserver(() => this.#layout()).observe(container);
   }
 
@@ -56,6 +65,7 @@ export class View {
   setBoard(board) {
     this.#board = board;
     this.#turn = null;
+    this.#selection = [];
     this.#spinner.stop();
     this.#layout();
   }
@@ -65,16 +75,19 @@ export class View {
     this.#invalidate();
   }
 
-  /** Spin a group of cells; an empty group stops the current one. */
+  /** Highlight and spin a group of cells; an empty group stops the current one. */
   setSelection(group) {
-    this.#spinner.select(group, performance.now());
+    this.#selection = group;
+    this.#spinner.select(this.#reducedMotion() ? [] : group, performance.now());
     this.#invalidate();
   }
 
   /** Animate a turn, then show `board` and call `done`. */
   playTurn({ removed, moves, board, fast, done }) {
     this.#spinner.stop();
-    this.#turn = { removed, moves, board, done, timeline: new Timeline(moves, fast), start: performance.now() };
+    this.#selection = [];
+    const start = this.#reducedMotion() ? -Infinity : performance.now();
+    this.#turn = { removed, moves, board, done, timeline: new Timeline(moves, fast), start };
     this.#invalidate();
   }
 
@@ -89,22 +102,34 @@ export class View {
     };
   }
 
+  /** The middle of a group of cells, in client coordinates. */
+  centreOf(group) {
+    const rect = this.#canvas.getBoundingClientRect();
+    const { width, height } = this.#board;
+    const mean = (position) => group.reduce((sum, i) => sum + position(i) + 0.5, 0) / group.length;
+    return {
+      x: rect.left + mean((i) => i % width) / width * rect.width,
+      y: rect.top + mean((i) => Math.floor(i / width)) / height * rect.height,
+    };
+  }
+
   #layout() {
     if (!this.#board) return;
     const { width, height } = this.#board;
     const { clientWidth, clientHeight } = this.#container;
     const ratio = devicePixelRatio;
-    // Tiles are whole device pixels; one extra pixel closes the grid.
+    // Tiles are whole device pixels.
     const tile = Math.max(2, Math.floor(Math.min(
-      (clientWidth * ratio - 1) / width,
-      (clientHeight * ratio - 1) / height,
+      clientWidth * ratio / width,
+      clientHeight * ratio / height,
+      MAX_TILE * ratio,
     )));
     if (tile !== this.#tile) {
       this.#tile = tile;
       this.#tiles = null;
     }
-    this.#canvas.width = width * tile + 1;
-    this.#canvas.height = height * tile + 1;
+    this.#canvas.width = width * tile;
+    this.#canvas.height = height * tile;
     this.#canvas.style.width = `${this.#canvas.width / ratio}px`;
     this.#canvas.style.height = `${this.#canvas.height / ratio}px`;
     // Resizing clears the canvas, so repaint before the browser does.
@@ -115,7 +140,7 @@ export class View {
   /** Scale the sheet once per tile size, tile by tile so neighbours don't bleed. */
   #scaledTiles() {
     if (!this.#tiles) {
-      const size = this.#tile - 1;
+      const size = this.#tile - 2 * gapFor(this.#tile);
       const source = this.#sheet.height / COLOURS;
       const tiles = document.createElement('canvas');
       tiles.width = size * SPIN_FRAMES;
@@ -156,23 +181,43 @@ export class View {
     done?.();
   }
 
+  /** Selected cells share one outline: a corner is rounded where the group turns there. */
+  #highlight(ctx, tile) {
+    const { width } = this.#board;
+    const selected = new Set(this.#selection);
+    const radius = tile * CORNER;
+    ctx.fillStyle = HIGHLIGHT;
+    ctx.beginPath();
+    for (const i of selected) {
+      const x = i % width;
+      const up = selected.has(i - width);
+      const down = selected.has(i + width);
+      const left = x > 0 && selected.has(i - 1);
+      const right = x < width - 1 && selected.has(i + 1);
+      const corners = [up || left, up || right, down || right, down || left];
+      ctx.roundRect(x * tile, Math.floor(i / width) * tile, tile, tile,
+        corners.map((joined) => (joined ? 0 : radius)));
+    }
+    ctx.fill();
+  }
+
   #draw(now) {
-    const { width, height, cells } = this.#board;
+    const { width, cells } = this.#board;
     const ctx = this.#ctx;
     const tile = this.#tile;
 
-    ctx.fillStyle = grey(BACKGROUND);
-    ctx.fillRect(0, 0, ctx.canvas.width, ctx.canvas.height);
-    ctx.fillStyle = GRID;
-    for (let x = 0; x <= width; x++) ctx.fillRect(x * tile, 0, 1, ctx.canvas.height);
-    for (let y = 0; y <= height; y++) ctx.fillRect(0, y * tile, ctx.canvas.width, 1);
+    ctx.clearRect(0, 0, ctx.canvas.width, ctx.canvas.height);
+    if (this.#selection.length) this.#highlight(ctx, tile);
 
     if (this.#sheet) {
       const tiles = this.#scaledTiles();
-      const size = tile - 1;
-      const ball = (colour, frame, x, y) => ctx.drawImage(tiles,
-        frame * size, colour * size, size, size,
-        Math.round(x * tile) + 1, Math.round(y * tile) + 1, size, size);
+      const gap = gapFor(tile);
+      const size = tile - 2 * gap;
+      const ball = (colour, frame, x, y, scale = 1) => {
+        const inset = gap + size * (1 - scale) / 2;
+        ctx.drawImage(tiles, frame * size, colour * size, size, size,
+          Math.round(x * tile + inset), Math.round(y * tile + inset), size * scale, size * scale);
+      };
 
       if (this.#turn) {
         this.#drawTurn(Math.max(0, now - this.#turn.start), ball);
@@ -188,19 +233,18 @@ export class View {
       const line = Math.max(2, Math.round(tile / 16));
       ctx.strokeStyle = CURSOR;
       ctx.lineWidth = line;
-      ctx.strokeRect(x * tile + 1 + line / 2, y * tile + 1 + line / 2, tile - 1 - line, tile - 1 - line);
+      ctx.strokeRect(x * tile + line / 2, y * tile + line / 2, tile - line, tile - line);
     }
   }
 
   #drawTurn(elapsed, ball) {
     const { removed, moves, timeline } = this.#turn;
     if (elapsed < timeline.fadeEnd) {
-      const { width } = this.#board;
-      const frame = Math.floor(elapsed / timeline.fadeEnd * FADE_FRAMES);
-      this.#ctx.fillStyle = grey(BACKGROUND + ((0xff - BACKGROUND) >> Math.floor(frame / 2)));
-      for (const i of removed)
-        this.#ctx.fillRect((i % width) * this.#tile + 1, Math.floor(i / width) * this.#tile + 1,
-          this.#tile - 1, this.#tile - 1);
+      const { width, cells } = this.#board;
+      const left = 1 - elapsed / timeline.fadeEnd;
+      this.#ctx.globalAlpha = left;
+      for (const i of removed) ball(cells[i], 0, i % width, Math.floor(i / width), left);
+      this.#ctx.globalAlpha = 1;
     }
     for (const move of moves) {
       const { x, y } = timeline.position(move, elapsed);

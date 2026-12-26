@@ -1,4 +1,4 @@
-/* Page wiring: input, menus and dialogs, ported from upstream/ui.c and upstream/input.c.
+/* Page wiring: input, settings and dialogs, ported from upstream/ui.c and upstream/input.c.
  * Copyright (c) 2004 Callum McKenzie. GPL-2.0-or-later. */
 import { Controller } from './controller.js';
 import { SIZES } from './game.js';
@@ -6,17 +6,21 @@ import { scoresFor } from './scores.js';
 import * as storage from './storage.js';
 import { View } from './view.js';
 
-const THEMES = { stones: 'assets/stones.png', planets: 'assets/planets.png' };
+const THEMES = {
+  shapes: { label: 'Shapes', url: 'assets/shapes.svg' },
+  stones: { label: 'Stones', url: 'assets/stones.png' },
+  planets: { label: 'Planets', url: 'assets/planets.png' },
+};
 
 const $ = (id) => document.getElementById(id);
 const canvas = $('board');
-const view = new View(canvas, $('frame'));
+const view = new View(canvas, $('frame'), () => matchMedia('(prefers-reduced-motion: reduce)').matches);
 
 const saved = storage.load('settings', {});
 const settings = {
   size: Object.hasOwn(SIZES, saved.size) ? saved.size : 'small',
-  theme: Object.hasOwn(THEMES, saved.theme) ? saved.theme : 'stones',
-  fast: saved.fast === true,
+  theme: Object.hasOwn(THEMES, saved.theme) ? saved.theme : 'shapes',
+  classic: saved.classic === true,
 };
 
 const controller = new Controller({
@@ -27,6 +31,7 @@ const controller = new Controller({
     isPortrait: () => $('frame').clientHeight > $('frame').clientWidth,
     setMessage,
     refresh,
+    scored: showPoints,
     gameOver: showGameOver,
   },
 });
@@ -35,22 +40,35 @@ function setMessage(text) {
   $('message').textContent = text;
 }
 
+const storedScores = (size) => scoresFor(storage.load('scores', {}), size);
+
 function refresh() {
-  const { game } = controller;
-  $('score').textContent = `Score: ${game.score}`;
-  for (const button of document.querySelectorAll('[data-action="undo"]')) button.disabled = !game.canUndo;
-  for (const button of document.querySelectorAll('[data-action="redo"]')) button.disabled = !game.canRedo;
+  const { game, canUndo, canRedo } = controller;
+  $('score').textContent = game.score;
+  $('best').textContent = Math.max(game.score, storedScores(game.size)[0]?.score ?? 0);
+  document.querySelector('[data-action="undo"]').disabled = !canUndo;
+  document.querySelector('[data-action="redo"]').disabled = !canRedo;
+}
+
+/** Float the points up from where a group was removed. */
+function showPoints(points, group) {
+  if (!points) return;
+  const { x, y } = view.centreOf(group);
+  const label = element('div', { className: 'points', ariaHidden: 'true' }, `+${points}`);
+  Object.assign(label.style, { left: `${x}px`, top: `${y}px` });
+  document.body.append(label);
+  setTimeout(() => label.remove(), 800);
 }
 
 function openDialog(id) {
   $(id).showModal();
-  // Focusing the close button can scroll a tall dialog to its end.
+  // Focusing a button can scroll a tall dialog to it.
   $(id).scrollTop = 0;
 }
 
 function fillScores(size, highlight = 0) {
-  $('scores-size').value = size;
-  const scores = scoresFor(storage.load('scores', {}), size);
+  document.querySelector(`[name="scores-size"][value="${size}"]`).checked = true;
+  const scores = storedScores(size);
   $('scores-list').replaceChildren(...scores.map(({ score, date }, i) => {
     const row = document.createElement('tr');
     row.classList.toggle('highlight', i + 1 === highlight);
@@ -58,54 +76,52 @@ function fillScores(size, highlight = 0) {
       row.insertCell().textContent = text;
     return row;
   }));
+  document.querySelector('#scores table').hidden = scores.length === 0;
   $('scores-empty').hidden = scores.length > 0;
 }
 
-function showScores() {
-  $('scores-heading').textContent = 'Same GNOME Scores';
-  $('scores-message').textContent = '';
-  $('scores-close').textContent = 'Close';
-  fillScores(controller.game.size);
+/** Open the scores, headed by the result of a finished game if there is one. */
+function openScores(heading, finished, place) {
+  $('scores-heading').textContent = heading;
+  $('result').hidden = !finished;
+  $('scores-size').hidden = finished;
+  $('scores-new').hidden = !finished;
+  // A stray click after the last move must not skip the result.
+  $('scores').setAttribute('closedby', finished ? 'closerequest' : 'any');
+  fillScores(controller.game.size, place);
   openDialog('scores');
 }
 
 function showGameOver(place) {
-  const { game } = controller;
-  $('scores-heading').textContent = place ? 'Congratulations!' : 'Game over!';
-  $('scores-message').textContent = {
-    0: 'Unfortunately your score did not make the top ten.',
-    1: 'Your score is the best!',
-  }[place] ?? 'Your score has made the top ten.';
-  $('scores-message').textContent += ` You scored ${game.score}.`;
-  $('scores-close').textContent = 'New Game';
-  fillScores(game.size, place);
-  openDialog('scores');
+  const { cleared, score } = controller.game;
+  $('result-score').textContent = score === 1 ? '1 point' : `${score} points`;
+  $('result-place').textContent = place ? `Number ${place} in your top ten.` : 'Not in your top ten this time.';
+  let heading = cleared ? 'Board cleared' : 'Game over';
+  if (place === 1) heading = 'New best score';
+  openScores(heading, true, place);
 }
 
 function setTheme(theme) {
   settings.theme = theme;
-  view.setTheme(THEMES[theme]).catch(() => setMessage('No theme data was found.'));
+  view.setTheme(THEMES[theme].url).catch(() => setMessage('No theme data was found.'));
 }
 
 const actions = {
   new: () => controller.newGame(),
-  scores: showScores,
+  scores: () => openScores('High scores', false),
   undo: () => controller.undo(),
   redo: () => controller.redo(),
   fullscreen: () => (document.fullscreenElement
     ? document.exitFullscreen()
     : document.documentElement.requestFullscreen()),
   help: () => openDialog('help'),
-  about: () => openDialog('about'),
+  settings: () => openDialog('settings'),
 };
 
 const options = {
-  size(value) {
-    settings.size = value;
-    controller.newGame();
-  },
+  size(value) { settings.size = value; },
   theme: setTheme,
-  fast(_, checked) { settings.fast = checked; },
+  classic(_, checked) { settings.classic = checked; },
 };
 
 const ARROWS = {
@@ -148,46 +164,60 @@ function setUpKeyboard() {
   });
 }
 
-function setUpMenus() {
-  $('menu-size').append(...Object.entries(SIZES).map(([value, { label }]) => {
-    const item = document.createElement('label');
-    const input = Object.assign(document.createElement('input'), { type: 'radio', name: 'size', value });
-    item.append(input, ` ${label}`);
-    return item;
-  }));
+function element(tag, properties, ...children) {
+  const node = Object.assign(document.createElement(tag), properties);
+  node.append(...children);
+  return node;
+}
 
-  for (const menu of document.querySelectorAll('.menu')) {
-    const button = document.querySelector(`[popovertarget="${menu.id}"]`);
-    menu.addEventListener('beforetoggle', () => {
-      const { left, bottom } = button.getBoundingClientRect();
-      menu.style.left = `${left}px`;
-      menu.style.top = `${bottom}px`;
-    });
-  }
+/** A radio button inside its label, followed by `content`. */
+const radio = (name, value, ...content) =>
+  element('label', {}, element('input', { type: 'radio', name, value }), ...content);
 
+function themePreview(url) {
+  const tiles = [0, 1, 2, 3].map((row) => {
+    const tile = element('i');
+    tile.style.background = `url("${url}") 0 ${row * 100 / 3}% / 1600% 400%`;
+    return tile;
+  });
+  return element('span', { className: 'preview' }, ...tiles);
+}
+
+function setUpActions() {
   document.addEventListener('click', (event) => {
     const button = event.target.closest('[data-action]');
     if (!button) return;
-    button.closest('.menu')?.hidePopover();
     canvas.focus();
     actions[button.dataset.action]();
   });
+  document.querySelector('[data-action="fullscreen"]').hidden = !document.fullscreenEnabled;
+}
 
-  for (const input of document.querySelectorAll('.menu input')) {
+function setUpSettings() {
+  for (const group of document.querySelectorAll('[data-sizes]'))
+    group.append(...Object.entries(SIZES).map(([value, { label, width, height }]) =>
+      radio(group.dataset.sizes, value, element('span', {}, label),
+        ...(group.dataset.sizes === 'size' ? [element('small', {}, `${width} × ${height}`)] : []))));
+  $('themes').append(...Object.entries(THEMES).map(([value, { label, url }]) =>
+    radio('theme', value, themePreview(url), element('span', {}, label))));
+
+  for (const input of $('settings').querySelectorAll('input')) {
     input.checked = input.type === 'radio' ? settings[input.name] === input.value : settings[input.name];
     input.addEventListener('change', () => {
-      input.closest('.menu').hidePopover();
-      canvas.focus();
       options[input.name](input.value, input.checked);
       storage.save('settings', settings);
     });
   }
 
-  document.querySelector('[data-action="fullscreen"]').hidden = !document.fullscreenEnabled;
+  let { size } = settings;
+  $('settings').addEventListener('close', () => {
+    if (settings.size !== size) controller.newGame();
+    ({ size } = settings);
+    canvas.focus();
+  });
 }
 
 function setUpDialogs() {
-  $('scores-size').append(...Object.entries(SIZES).map(([value, { label }]) => new Option(label, value)));
   $('scores-size').addEventListener('change', (event) => fillScores(event.target.value));
   $('scores').addEventListener('close', () => {
     if (controller.game.over) controller.newGame();
@@ -197,7 +227,8 @@ function setUpDialogs() {
 
 setUpPointer();
 setUpKeyboard();
-setUpMenus();
+setUpActions();
+setUpSettings();
 setUpDialogs();
 setTheme(settings.theme);
 

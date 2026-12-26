@@ -1,7 +1,8 @@
 # Same GNOME for the web
 
 A browser port of Same GNOME, the SameGame puzzle from GNOME Games. It keeps the original rules,
-scoring, themes, board sizes and animation timing, and works with mouse, keyboard and touch.
+scoring, themes and board sizes in an interface made for the web, and works with mouse, keyboard and
+touch.
 
 ## Playing
 
@@ -14,7 +15,8 @@ board earns 1000 points.
 | Touch    | Tap a group      | Tap it again      |
 | Keyboard | Arrow keys       | Space or Enter    |
 
-Ctrl+Z undoes and Ctrl+Shift+Z redoes. The current game, settings and top ten scores are stored in
+Ctrl+Z undoes and Ctrl+Shift+Z redoes. Undo also brings back an unfinished game replaced by a new one,
+until the first move. The current game, settings and top ten scores are stored in
 the browser.
 
 ## Development
@@ -35,7 +37,7 @@ The browser tests in `e2e/` use [Playwright](https://playwright.dev):
 - `js/timeline.js`, `js/spinner.js`: animation timing
 - `js/scores.js`, `js/storage.js`: high scores and persistence
 - `js/view.js`: canvas rendering
-- `js/main.js`: input, menus, dialogs
+- `js/main.js`: input, settings, dialogs
 
 To host it, set GitHub Pages to deploy from the root of the `master` branch.
 
@@ -43,6 +45,9 @@ To host it, set GitHub Pages to deploy from the root of the `master` branch.
 
 - When a new game starts in a portrait window, the board's width and height are swapped.
 - Undo during an animation can be redone.
+- Turns animate faster. Settings has a switch for the original speed.
+- The default theme, Shapes, is new. The original Stones and Planets are in settings.
+- Animations are skipped when the system asks for reduced motion.
 - Scores show a date instead of a player name.
 
 ## Credits and licence
@@ -50,7 +55,7 @@ To host it, set GitHub Pages to deploy from the root of the `master` branch.
 Same GNOME was written by Callum McKenzie (2004), succeeding the 1997 game by Miguel de Icaza,
 Federico Mena and Horacio Peña. `upstream/` holds the C source from
 [gnome-games 2.28.2](https://download.gnome.org/sources/gnome-games/2.28/), the last stable
-series to include it. The images in `assets/` come from the same release; the PNG icons are rendered from its
-SVG icon.
+series to include it. The images in `assets/` come from the same release, except `shapes.svg`; the PNG icons are
+rendered from its SVG icon.
 
 GPL-2.0-or-later; see [LICENSE](LICENSE).

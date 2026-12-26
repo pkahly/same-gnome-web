@@ -5,22 +5,24 @@ import { TICK, Timeline } from '../js/timeline.js';
 import { View } from '../js/view.js';
 
 const TILE = 40;
+const GAP = 2;
 
 /** A canvas stand-in that keeps what the latest repaint drew. */
 function fakeCanvas() {
   const canvas = { width: 0, height: 0, style: {} };
-  const clear = () => Object.assign(canvas, { balls: [], frames: [], fades: [], cursors: [] });
+  const clear = () => Object.assign(canvas, { balls: [], sizes: [], frames: [], highlights: [], cursors: [] });
   clear();
   const context = {
     canvas,
-    fillRect(x, y, w, h) {
-      if (w === canvas.width && h === canvas.height) clear();
-      else if (w > 1 && h > 1) canvas.fades.push({ x, y, colour: context.fillStyle });
-    },
+    clearRect: clear,
+    beginPath() {},
+    fill() {},
+    roundRect(x, y, w, h, corners) { canvas.highlights.push({ x, y, rounded: corners.map((r) => r > 0) }); },
     strokeRect(x, y) { canvas.cursors.push([Math.floor(x / TILE), Math.floor(y / TILE)]); },
-    drawImage(image, sx, sy, sw, sh, x, y) {
+    drawImage(image, sx, sy, sw, sh, x, y, w) {
       canvas.source = image;
       canvas.balls.push([x, y]);
+      canvas.sizes.push(w);
       canvas.frames.push(sx / sw);
     },
   };
@@ -30,7 +32,7 @@ function fakeCanvas() {
 }
 
 /** A view on fake browser APIs. `run` plays frames until the view goes idle or `ms` pass. */
-function setUp(t, decode = async () => {}) {
+function setUp(t, { decode = async () => {}, reducedMotion = false, size = 2 * TILE + 1 } = {}) {
   let now = 0;
   let frame = null;
   t.mock.method(performance, 'now', () => now);
@@ -55,7 +57,7 @@ function setUp(t, decode = async () => {}) {
   };
 
   const canvas = fakeCanvas();
-  const view = new View(canvas, { clientWidth: 2 * TILE + 1, clientHeight: 2 * TILE + 1 });
+  const view = new View(canvas, { clientWidth: size, clientHeight: size }, () => reducedMotion);
   return { view, canvas, run, wait: (ms) => { now += ms; } };
 }
 
@@ -64,7 +66,7 @@ test('the last repaint of a turn shows every ball at rest', async (t) => {
   view.setBoard({ width: 1, height: 2, cells: [0, NONE] });
   await view.setTheme('theme.png');
   run();
-  assert.deepEqual(canvas.balls, [[1, 1]]);
+  assert.deepEqual(canvas.balls, [[GAP, GAP]]);
 
   for (let delay = 0; delay < 62; delay += 5) {
     wait(delay);
@@ -77,15 +79,15 @@ test('the last repaint of a turn shows every ball at rest', async (t) => {
       done() {},
     });
     run();
-    assert.deepEqual(canvas.balls, [[1, 41]], `after a delay of ${delay} ms`);
+    assert.deepEqual(canvas.balls, [[GAP, TILE + GAP]], `after a delay of ${delay} ms`);
   }
 });
 
 test('a slow theme does not replace one chosen later', async (t) => {
   const loads = {};
-  const { view, canvas, run } = setUp(t, (src) => new Promise((resolve, reject) => {
-    loads[src] = { resolve, reject };
-  }));
+  const { view, canvas, run } = setUp(t, {
+    decode: (src) => new Promise((resolve, reject) => { loads[src] = { resolve, reject }; }),
+  });
   view.setBoard({ width: 1, height: 1, cells: [0] });
   const themes = ['slow', 'broken', 'chosen'].map((url) => view.setTheme(url));
   loads.chosen.resolve();
@@ -101,7 +103,7 @@ test('a slow theme does not replace one chosen later', async (t) => {
 });
 
 test('a theme that cannot be loaded is reported', async (t) => {
-  const { view } = setUp(t, async () => { throw new Error('missing'); });
+  const { view } = setUp(t, { decode: async () => { throw new Error('missing'); } });
   await assert.rejects(view.setTheme('broken'), /missing/);
 });
 
@@ -146,19 +148,22 @@ test('showing a board cancels a turn', async (t) => {
   view.setBoard(board);
   assert.equal(view.animating, false);
   run();
-  assert.deepEqual(canvas.balls, [[1, 1], [1, TILE + 1]]);
+  assert.deepEqual(canvas.balls, [[GAP, GAP], [GAP, TILE + GAP]]);
 });
 
-test('removed balls fade out before the others fall', async (t) => {
+test('removed balls shrink away before the others fall', async (t) => {
   const { view, canvas, run } = setUp(t);
   await view.setTheme('theme.png');
   view.setBoard({ width: 1, height: 2, cells: [0, 1] });
   view.playTurn({ ...turn, done() {} });
   run(1);
-  assert.deepEqual(canvas.fades, [{ x: 1, y: TILE + 1, colour: 'rgb(255 255 255)' }]);
-  assert.deepEqual(canvas.balls, [[1, 1]]);
-  run(new Timeline(turn.moves, false).fadeEnd);
-  assert.deepEqual(canvas.fades, []);
+  assert.equal(canvas.balls.length, 2);
+  const { fadeEnd } = new Timeline(turn.moves, false);
+  run(fadeEnd / 2);
+  assert.ok(canvas.sizes[0] < canvas.sizes[1]);
+  assert.deepEqual(canvas.balls[1], [GAP, GAP]);
+  run(fadeEnd / 2 + 20);
+  assert.equal(canvas.balls.length, 1);
 });
 
 test('only selected balls spin, and they come to rest when deselected', async (t) => {
@@ -182,4 +187,46 @@ test('the keyboard cursor is drawn until it is hidden', (t) => {
   view.setCursor(null);
   run();
   assert.deepEqual(canvas.cursors, []);
+});
+
+test('a selection is highlighted as one shape until the turn starts', (t) => {
+  const { view, canvas, run } = setUp(t);
+  const board = { width: 2, height: 2, cells: [0, 0, 1, 1] };
+  view.setBoard(board);
+  view.setSelection([0, 1]);
+  run(1);
+  assert.deepEqual(canvas.highlights, [
+    { x: 0, y: 0, rounded: [true, false, false, true] },
+    { x: TILE, y: 0, rounded: [false, true, true, false] },
+  ]);
+  view.playTurn({ removed: [0, 1], moves: [], board, fast: true, done() {} });
+  run(1);
+  assert.deepEqual(canvas.highlights, []);
+});
+
+test('tiles stop growing on a large screen', (t) => {
+  const { canvas, view } = setUp(t, { size: 2000 });
+  view.setBoard({ width: 1, height: 1, cells: [0] });
+  assert.ok(canvas.width <= 80);
+});
+
+test('the centre of a group is in client coordinates', (t) => {
+  const { view } = setUp(t);
+  view.setBoard({ width: 2, height: 2, cells: [0, 0, 1, 1] });
+  assert.deepEqual(view.centreOf([0, 1]), { x: 10 + TILE, y: 20 + TILE / 2 });
+});
+
+test('reduced motion skips spinning and turn animations', async (t) => {
+  const { view, canvas, run } = setUp(t, { reducedMotion: true });
+  await view.setTheme('theme.png');
+  view.setBoard({ width: 1, height: 2, cells: [0, 1] });
+  view.setSelection([0]);
+  run(3.5 * TICK);
+  assert.deepEqual(canvas.frames, [0, 0]);
+  assert.equal(canvas.highlights.length, 1);
+  let done = false;
+  view.playTurn({ ...turn, done() { done = true; } });
+  run(1);
+  assert.equal(done, true);
+  assert.deepEqual(canvas.balls, [[GAP, TILE + GAP]]);
 });

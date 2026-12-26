@@ -18,9 +18,10 @@ class GamePage {
   constructor(page) {
     this.page = page;
     this.score = page.locator('#score');
+    this.best = page.locator('#best');
     this.message = page.locator('#message');
-    this.undo = page.getByRole('button', { name: 'Undo move', exact: true });
-    this.redo = page.getByRole('button', { name: 'Redo move', exact: true });
+    this.undo = page.getByRole('button', { name: 'Undo', exact: true });
+    this.redo = page.getByRole('button', { name: 'Redo', exact: true });
     this.scores = page.locator('#scores');
   }
 
@@ -59,16 +60,20 @@ class GamePage {
     await this.page.mouse.up();
   }
 
-  async menu(name, item) {
-    await this.page.locator('#menubar').getByRole('button', { name, exact: true }).click();
-    await this.page.locator('.menu:popover-open').getByText(item, { exact: true }).click();
-    await expect(this.page.locator('.menu:popover-open')).toHaveCount(0);
+  async press(name) { await this.page.getByRole('button', { name, exact: true }).click(); }
+
+  /** Choose options in the settings dialog, then close it. */
+  async set(...names) {
+    await this.press('Settings');
+    for (const name of names) await this.page.locator('#settings').getByText(name, { exact: true }).click();
+    await this.page.locator('#settings').getByRole('button', { name: 'Close' }).click();
+    await expect(this.page.locator('#settings')).toBeHidden();
   }
 }
 
 test('a first visit starts a small game', async ({ game }) => {
   await game.open();
-  await expect(game.score).toHaveText('Score: 0');
+  await expect(game.score).toHaveText('0');
   await expect(game.undo).toBeDisabled();
   await expect(game.redo).toBeDisabled();
   expect((await game.stored('game')).cells).toHaveLength(width * height);
@@ -79,22 +84,22 @@ test('a mouse click removes a group, with undo and redo', async ({ game, page })
   await game.hover(0);
   await expect(game.message).toHaveText('1 point');
   await game.click(0);
-  await expect(game.score).toHaveText('Score: 6');
+  await expect(game.score).toHaveText('6');
   await page.keyboard.press('Control+z');
-  await expect(game.score).toHaveText('Score: 5');
+  await expect(game.score).toHaveText('5');
   await page.keyboard.press('Control+Shift+Z');
-  await expect(game.score).toHaveText('Score: 6');
+  await expect(game.score).toHaveText('6');
   await game.undo.click();
-  await expect(game.score).toHaveText('Score: 5');
+  await expect(game.score).toHaveText('5');
   await page.keyboard.press('Control+y');
-  await expect(game.score).toHaveText('Score: 6');
+  await expect(game.score).toHaveText('6');
 });
 
 test('leaving the board clears the message', async ({ game, page }) => {
   await game.openRow([0, 0, 0, 1, 1]);
   await game.hover(0);
   await expect(game.message).toHaveText('1 point');
-  await page.locator('#statusbar').hover();
+  await page.getByRole('banner').hover();
   await expect(game.message).toHaveText('');
 });
 
@@ -103,7 +108,7 @@ test('only the main mouse button removes a group', async ({ game, page }) => {
   await game.hover(0);
   await page.mouse.down({ button: 'right' });
   await page.mouse.up({ button: 'right' });
-  await expect(game.score).toHaveText('Score: 5');
+  await expect(game.score).toHaveText('5');
 });
 
 test('the keyboard plays without clicking the board first', async ({ game, page }) => {
@@ -120,7 +125,7 @@ test('the keyboard plays without clicking the board first', async ({ game, page 
   await page.keyboard.press('ArrowLeft');
   await expect(game.message).toHaveText('1 point');
   await page.keyboard.press('Space');
-  await expect(game.score).toHaveText('Score: 6');
+  await expect(game.score).toHaveText('6');
 });
 
 test('the game over dialog starts a new game from the keyboard', async ({ game, page }) => {
@@ -128,70 +133,119 @@ test('the game over dialog starts a new game from the keyboard', async ({ game, 
   await game.click(0);
   await page.keyboard.press('Control+z');
   await expect(game.scores).toBeVisible();
-  await expect(game.scores.getByRole('heading')).toHaveText('Congratulations!');
-  await expect(game.scores).toContainText('Your score is the best! You scored 5.');
+  await expect(game.scores.getByRole('heading')).toHaveText('New best score');
+  await expect(game.scores).toContainText('5 points');
   await expect(game.scores.locator('tbody tr.highlight')).toContainText('5');
   await page.keyboard.press('Enter');
   await expect(game.scores).toBeHidden();
-  await expect(game.score).toHaveText('Score: 0');
+  await expect(game.score).toHaveText('0');
   await expect(page.locator('#board')).toBeFocused();
+});
+
+test('a click outside does not dismiss a finished game', async ({ game, page }) => {
+  await game.openRow([0, 0, 1]);
+  await game.click(0);
+  await expect(game.scores).toBeVisible();
+  await page.mouse.click(5, 5);
+  // A dismissed dialog would close before the next frame.
+  await page.evaluate(() => new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve))));
+  await expect(game.scores).toBeVisible();
 });
 
 test('the scores dialog lists each size and keeps the current game', async ({ game }) => {
   const date = '2026-01-02T12:00:00.000Z';
   await game.openRow([0, 0, 1], { scores: { small: [{ score: 9, date }, { score: 4, date }] } });
-  await game.menu('Game', 'Scores');
+  await game.press('High scores');
   await expect(game.scores.locator('tbody tr')).toHaveCount(2);
-  await game.scores.getByLabel('Size').selectOption('Large');
+  await game.scores.getByText('Large', { exact: true }).click();
   await expect(game.scores.getByText('No scores yet.')).toBeVisible();
   await game.scores.getByRole('button', { name: 'Close' }).click();
   await expect(game.scores).toBeHidden();
-  await expect(game.score).toHaveText('Score: 5');
+  await expect(game.score).toHaveText('5');
 });
 
 test('undo shortcuts are ignored while a dialog is open', async ({ game, page }) => {
   await game.openRow([0, 0, 0, 1, 1]);
   await game.click(0);
-  await game.menu('Help', 'Contents');
+  await game.press('How to play');
   await expect(page.locator('#help')).toBeVisible();
   await page.keyboard.press('Control+z');
   await page.keyboard.press('Escape');
   await expect(page.locator('#help')).toBeHidden();
-  await expect(game.score).toHaveText('Score: 6');
+  await expect(game.score).toHaveText('6');
 });
 
-test('the About dialog opens', async ({ game, page }) => {
+test('help credits the original and links to the licence', async ({ game, page }) => {
   await game.open();
-  await game.menu('Help', 'About');
-  await expect(page.locator('#about')).toBeVisible();
+  await game.press('How to play');
+  await expect(page.locator('#help')).toContainText('Callum McKenzie');
+  await expect(page.locator('#help').getByRole('link', { name: 'GNU GPL' })).toBeVisible();
+});
+
+test('a new game can be undone', async ({ game }) => {
+  await game.openRow([0, 0, 0, 1, 1]);
+  await game.press('New game');
+  await expect(game.score).toHaveText('0');
+  await expect(game.message).toContainText('Undo');
+  await game.undo.click();
+  await expect(game.score).toHaveText('5');
+});
+
+test('closing settings without a new size keeps the game', async ({ game }) => {
+  await game.openRow([0, 0, 0, 1, 1]);
+  await game.set('Medium', 'Small', 'Stones');
+  await expect(game.score).toHaveText('5');
+});
+
+test('the best score follows the size and the current score', async ({ game }) => {
+  const date = '2026-01-02T12:00:00.000Z';
+  await game.openRow([0, 0, 0, 1, 1], { scores: { small: [{ score: 5, date }], medium: [{ score: 70, date }] } });
+  await expect(game.best).toHaveText('5');
+  await game.click(0);
+  await expect(game.best).toHaveText('6');
+  await game.set('Medium');
+  await expect(game.best).toHaveText('70');
+});
+
+test('every control stays on screen', async ({ game, page }) => {
+  await game.open();
+  for (const [w, h] of [[1280, 800], [390, 700], [320, 560], [900, 362]]) {
+    await page.setViewportSize({ width: w, height: h });
+    for (const target of [...await page.locator('header button:visible, footer button').all(), page.locator('#surface')]) {
+      const box = await target.boundingBox();
+      expect(box.x).toBeGreaterThanOrEqual(0);
+      expect(box.y).toBeGreaterThanOrEqual(0);
+      expect(box.x + box.width).toBeLessThanOrEqual(w);
+      expect(box.y + box.height).toBeLessThanOrEqual(h);
+    }
+  }
 });
 
 test('choosing a size starts a new game and is remembered', async ({ game, page }) => {
   await game.openRow([0, 0, 1]);
-  await game.menu('Size', 'Medium');
-  await expect(game.score).toHaveText('Score: 0');
+  await game.set('Medium');
+  await expect(game.score).toHaveText('0');
   expect((await game.stored('game')).size).toBe('medium');
   await page.reload();
   await expect(page.locator('input[name=size][value=medium]')).toBeChecked();
-  await game.menu('Game', 'New Game');
+  await game.press('New game');
   expect((await game.stored('game')).size).toBe('medium');
 });
 
 test('theme and speed settings are remembered', async ({ game, page }) => {
   await game.open();
-  await game.menu('View', 'Planets');
-  await game.menu('View', 'Fast Animation');
+  await game.set('Planets', 'Original animation speed');
   await page.reload();
   await expect(page.locator('input[value=planets]')).toBeChecked();
-  await expect(page.locator('input[name=fast]')).toBeChecked();
+  await expect(page.locator('input[name=classic]')).toBeChecked();
 });
 
 test('unknown stored settings fall back to the defaults', async ({ game, page }) => {
-  await game.open({ settings: { size: 'huge', theme: 'toString', fast: 'yes' }, scores: 'junk' });
-  await expect(page.locator('input[value=small]')).toBeChecked();
-  await expect(page.locator('input[value=stones]')).toBeChecked();
-  await expect(page.locator('input[name=fast]')).not.toBeChecked();
-  await game.menu('Game', 'Scores');
+  await game.open({ settings: { size: 'huge', theme: 'toString', classic: 'yes' }, scores: 'junk' });
+  await expect(page.locator('input[name=size][value=small]')).toBeChecked();
+  await expect(page.locator('input[value=shapes]')).toBeChecked();
+  await expect(page.locator('input[name=classic]')).not.toBeChecked();
+  await game.press('High scores');
   await expect(game.scores.getByText('No scores yet.')).toBeVisible();
 });
 
@@ -201,10 +255,10 @@ test.describe('with touch', () => {
   test('the first tap selects and the second removes', async ({ game, page }) => {
     await game.openRow([0, 0, 0, 1, 1]);
     await page.touchscreen.tap(...await game.cell(0));
-    await expect(game.message).toHaveText('1 point');
-    await expect(game.score).toHaveText('Score: 5');
+    await expect(game.message).toHaveText('1 point · tap again to remove');
+    await expect(game.score).toHaveText('5');
     await page.touchscreen.tap(...await game.cell(1));
-    await expect(game.score).toHaveText('Score: 6');
+    await expect(game.score).toHaveText('6');
   });
 
   test('a new game in a portrait window is portrait', async ({ game }) => {

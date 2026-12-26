@@ -17,8 +17,9 @@ test('travelTime is the inverse of travelled', () => {
       assert.ok(Math.abs(travelled(travelTime(d, fast), fast) - d) < 1e-9);
 });
 
-test('fast animation moves one cell per tick', () => {
-  assert.equal(travelTime(3, true), 3 * TICK);
+test('a fast fall accelerates and stays short on the tallest board', () => {
+  assert.ok(travelled(200, true) > 2 * travelled(100, true));
+  assert.ok(travelTime(44, true) < 600);
 });
 
 test('balls wait for the fade, fall, then shift left', () => {
@@ -38,6 +39,6 @@ test('a move with nothing to drop ends with the fade', () => {
   assert.equal(t.end, t.fadeEnd);
 });
 
-test('fast animation fades in one tick', () => {
-  assert.equal(new Timeline([], true).end, TICK);
+test('a fast fade is shorter than the original', () => {
+  assert.ok(new Timeline([], true).end < new Timeline([], false).end / 2);
 });

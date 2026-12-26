@@ -3,8 +3,8 @@
   "short_name": "Same GNOME",
   "start_url": ".",
   "display": "standalone",
-  "background_color": "#edeceb",
-  "theme_color": "#edeceb",
+  "background_color": "#131117",
+  "theme_color": "#131117",
   "icons": [
     { "src": "assets/icon.svg", "sizes": "any", "type": "image/svg+xml" },
     { "src": "assets/icon-512.png", "sizes": "512x512", "type": "image/png" }

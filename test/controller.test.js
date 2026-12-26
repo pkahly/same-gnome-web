@@ -13,9 +13,9 @@ function savedGame(...bottom) {
 }
 
 /** A started controller with fakes. Client coordinates equal cell coordinates. */
-function setUp({ game = null, scores = null, portrait = false, fast = false } = {}) {
+function setUp({ game = null, scores = null, portrait = false, classic = false } = {}) {
   const data = { game, scores };
-  const log = { message: '', gameOvers: [], shown: null };
+  const log = { message: '', gameOvers: [], scored: [], shown: null };
   const view = {
     turn: null,
     selection: [],
@@ -38,14 +38,15 @@ function setUp({ game = null, scores = null, portrait = false, fast = false } = 
       load: (key, fallback) => data[key] ?? fallback,
       save: (key, value) => { data[key] = JSON.parse(JSON.stringify(value)); },
     },
-    settings: { size: 'small', fast },
+    settings: { size: 'small', classic },
     ui: {
       isPortrait: () => portrait,
       setMessage: (text) => { log.message = text; },
       refresh: () => {
-        const { score, canUndo, canRedo } = controller.game;
+        const { canUndo, canRedo, game: { score } } = controller;
         log.shown = { score, canUndo, canRedo };
       },
+      scored: (points, group) => log.scored.push([points, group.length]),
       gameOver: (place) => log.gameOvers.push(place),
     },
   });
@@ -215,10 +216,10 @@ test('nothing is selected after a turn once the mouse has left', () => {
 });
 
 test('a turn follows the animation speed setting', () => {
-  for (const fast of [false, true]) {
-    const { click, view } = setUp({ game: savedGame(0, 0, 1, 1), fast });
+  for (const classic of [false, true]) {
+    const { click, view } = setUp({ game: savedGame(0, 0, 1, 1), classic });
     click(0);
-    assert.equal(view.turn.fast, fast);
+    assert.equal(view.turn.fast, !classic);
   }
 });
 
@@ -237,5 +238,60 @@ test('a new game hides the keyboard cursor and clears the selection', () => {
   controller.moveCursor(0, -1);
   assert.equal(log.message, '1 point');
   controller.newGame();
-  assert.deepEqual([view.cursor, view.selection, log.message], [null, [], '']);
+  assert.deepEqual([view.cursor, view.selection], [null, []]);
+  assert.doesNotMatch(log.message, /point/);
+});
+
+test('undo brings back a game replaced by a new one, with its history', () => {
+  const { controller, click, view, data, log } = setUp({ game: savedGame(0, 0, 0, 1, 1) });
+  click(0);
+  view.finish();
+  const old = controller.game;
+  controller.newGame();
+  assert.match(log.message, /Undo/);
+  assert.equal(log.shown.canUndo, true);
+  controller.undo();
+  assert.equal(controller.game, old);
+  assert.equal(view.board, old.board);
+  assert.deepEqual(data.game.cells, old.board.cells);
+  assert.deepEqual(log.shown, { score: 6, canUndo: true, canRedo: false });
+});
+
+test('a move in the new game gives up the replaced one', () => {
+  const { controller, view } = setUp({ game: savedGame(0, 0, 1, 1) });
+  controller.newGame();
+  const { game } = controller;
+  const { board } = game;
+  for (let y = 0; y < board.height && !view.animating; y++)
+    for (let x = 0; x < board.width && !view.animating; x++) {
+      controller.hover(x, y, true);
+      controller.removeSelection();
+    }
+  view.finish();
+  controller.undo();
+  assert.equal(controller.game, game);
+  assert.equal(controller.canUndo, false);
+});
+
+test('a finished game cannot be brought back', () => {
+  const { controller, click, view, log } = setUp({ game: savedGame(0, 0, 1) });
+  click(0);
+  view.finish();
+  controller.newGame();
+  assert.equal(controller.canUndo, false);
+  assert.equal(log.message, '');
+});
+
+test('a first tap says how to remove the group', () => {
+  const { tap, log } = setUp({ game: savedGame(0, 0, 0, 1) });
+  tap(0);
+  assert.equal(log.message, '1 point · tap again to remove');
+  tap(3);
+  assert.equal(log.message, '');
+});
+
+test('a turn reports the points it scored', () => {
+  const { click, log } = setUp({ game: savedGame(0, 0, 0, 1, 1) });
+  click(0);
+  assert.deepEqual(log.scored, [[1, 3]]);
 });

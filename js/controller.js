@@ -11,13 +11,15 @@ function pointsMessage(count) {
 }
 
 /** Connects the game to its view, storage and surrounding page.
- * `ui` provides isPortrait(), setMessage(text), refresh() and gameOver(place). */
+ * `ui` provides isPortrait(), setMessage(text), refresh(), scored(points, group) and gameOver(place). */
 export class Controller {
   #view;
   #storage;
   #settings;
   #ui;
   #game = null;
+  /** The unfinished game that a new one replaced, until the first move. */
+  #replaced = null;
   #selection = [];
   #cursor = null;
   #mouse = null;
@@ -30,6 +32,8 @@ export class Controller {
   }
 
   get game() { return this.#game; }
+  get canUndo() { return this.#game.canUndo || this.#replaced !== null; }
+  get canRedo() { return this.#game.canRedo; }
 
   /** Resume the saved game, or begin a new one. */
   start() {
@@ -38,21 +42,30 @@ export class Controller {
     else this.newGame();
   }
 
+  /** Begin a new game. Undo brings back an unfinished one. */
   newGame() {
+    this.#replaced = this.#game && !this.#game.over ? this.#game : null;
     this.#game = Game.create(this.#settings.size, this.#ui.isPortrait());
     this.#storage.save('game', this.#game);
     this.#setCursor(null);
     this.#showBoard();
+    if (this.#replaced) this.#ui.setMessage('New game started. Undo to go back.');
   }
 
   undo() {
-    if (!this.#game.canUndo) return;
-    this.#game.undo();
+    if (!this.canUndo) return;
+    if (this.#game.canUndo) {
+      this.#game.undo();
+    } else {
+      this.#game = this.#replaced;
+      this.#replaced = null;
+      this.#setCursor(null);
+    }
     this.#showStep();
   }
 
   redo() {
-    if (!this.#game.canRedo) return;
+    if (!this.canRedo) return;
     this.#game.redo();
     this.#showStep();
   }
@@ -66,7 +79,8 @@ export class Controller {
    * touch selects on the first tap and removes on the second. */
   press(clientX, clientY, isMouse) {
     const cell = this.#point(clientX, clientY, isMouse);
-    if (!this.#view.animating && !this.#select(cell)) this.removeSelection();
+    if (!this.#view.animating && !this.#select(cell, isMouse ? '' : ' · tap again to remove'))
+      this.removeSelection();
   }
 
   /** The mouse has left the board. */
@@ -91,11 +105,14 @@ export class Controller {
     if (this.#view.animating) return;
     const game = this.#game;
     const removed = this.#selection;
+    const { score } = game;
     const moves = game.remove(removed);
     if (!moves) return;
 
+    this.#replaced = null;
     this.#selection = [];
     this.#ui.refresh();
+    this.#ui.scored(game.score - score, removed);
     this.#storage.save('game', game.over ? null : game);
     const place = game.over ? this.#recordScore() : 0;
     if (game.cleared) this.#ui.setMessage(`${CLEAR_BONUS} point bonus for clearing the board!`);
@@ -104,7 +121,7 @@ export class Controller {
       removed,
       moves,
       board: game.board,
-      fast: this.#settings.fast,
+      fast: !this.#settings.classic,
       done: () => {
         if (game.over) {
           this.#ui.gameOver(place);
@@ -127,13 +144,15 @@ export class Controller {
     this.#view.setCursor(cell);
   }
 
-  /** Select the group at a cell. Returns false if that cell was already selected. */
-  #select({ x, y }) {
+  /** Select the group at a cell and show its points, followed by `hint`.
+   * Returns false if that cell was already selected. */
+  #select({ x, y }, hint = '') {
     const { board } = this.#game;
     if (this.#selection.includes(y * board.width + x)) return false;
     this.#selection = findGroup(board, x, y);
     this.#view.setSelection(this.#selection.length > 1 ? this.#selection : []);
-    this.#ui.setMessage(pointsMessage(this.#selection.length));
+    const points = pointsMessage(this.#selection.length);
+    this.#ui.setMessage(points && points + hint);
     return true;
   }
 
