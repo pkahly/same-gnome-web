@@ -19,10 +19,16 @@ the browser.
 
 ## Development
 
-Plain ES modules with no dependencies or build step.
+Plain ES modules with no runtime dependencies or build step.
 
     node --test                  # unit tests
     python3 -m http.server       # then open http://localhost:8000
+
+The browser tests in `e2e/` use [Playwright](https://playwright.dev):
+
+    npm ci                       # or: corepack npm@10 ci
+    node_modules/.bin/playwright install chromium-headless-shell firefox
+    node_modules/.bin/playwright test
 
 - `js/game.js`: rules, scoring, undo
 - `js/controller.js`: game flow, selection, saving
