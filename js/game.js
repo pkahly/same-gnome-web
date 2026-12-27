@@ -10,6 +10,14 @@ export const SIZES = {
   large: { label: 'Large', width: 45, height: 30, colours: 4 },
 };
 
+export const MIN_COLOURS = 3;
+export const MAX_COLOURS = 12;
+
+export const isColourCount = (n) => Number.isInteger(n) && n >= MIN_COLOURS && n <= MAX_COLOURS;
+
+/** The number of colours in a game: a chosen one, or null for that of the board size. */
+export const coloursFor = (size, chosen) => chosen ?? SIZES[size].colours;
+
 export const CLEAR_BONUS = 1000;
 
 /** A board is {width, height, cells}, with cells in row order from the top. */
@@ -83,16 +91,18 @@ export class Game {
   #position = 0;
 
   /** In a `continuous` game, new balls replace the removed ones. */
-  constructor(size, board, score = 0, continuous = false) {
+  constructor(size, board, score = 0, continuous = false, colours = null) {
     this.size = size;
     this.continuous = continuous;
+    this.colours = coloursFor(size, colours);
     this.#history = [{ board, score }];
   }
 
-  static create(size, portrait, continuous = false) {
-    const { width, height, colours } = SIZES[size];
-    const board = portrait ? newBoard(height, width, colours) : newBoard(width, height, colours);
-    return new Game(size, board, 0, continuous);
+  static create(size, portrait, continuous = false, colours = null) {
+    const { width, height } = SIZES[size];
+    const count = coloursFor(size, colours);
+    const board = portrait ? newBoard(height, width, count) : newBoard(width, height, count);
+    return new Game(size, board, 0, continuous, count);
   }
 
   get board() { return this.#history[this.#position].board; }
@@ -111,8 +121,7 @@ export class Game {
     const cells = [...this.board.cells];
     for (const i of group) cells[i] = NONE;
 
-    const { colours } = SIZES[this.size];
-    const newColour = this.continuous ? () => Math.floor(random() * colours) : null;
+    const newColour = this.continuous ? () => Math.floor(random() * this.colours) : null;
     const { board, moves } = collapse({ ...this.board, cells }, newColour);
     const bonus = isEmpty(board) ? CLEAR_BONUS : 0;
     const score = this.score + scoreFor(group.length) + bonus;
@@ -121,7 +130,8 @@ export class Game {
   }
 
   toJSON() {
-    return { size: this.size, continuous: this.continuous, score: this.score, ...this.board };
+    const { size, continuous, colours, score, board } = this;
+    return { size, continuous, colours, score, ...board };
   }
 
   /** Restore a saved game, or return null if the data is not a playable game. */
@@ -130,12 +140,14 @@ export class Game {
     if (!Object.hasOwn(SIZES, size) || !Number.isInteger(score)) return null;
 
     const spec = SIZES[size];
+    const { colours = spec.colours } = data;
+    if (!isColourCount(colours)) return null;
     const fits = (width === spec.width && height === spec.height)
       || (width === spec.height && height === spec.width);
     if (!fits || !Array.isArray(cells) || cells.length !== width * height) return null;
-    if (!cells.every((c) => Number.isInteger(c) && c >= NONE && c < spec.colours)) return null;
+    if (!cells.every((c) => Number.isInteger(c) && c >= NONE && c < colours)) return null;
 
-    const game = new Game(size, { width, height, cells }, score, continuous === true);
+    const game = new Game(size, { width, height, cells }, score, continuous === true, colours);
     return game.over ? null : game;
   }
 }

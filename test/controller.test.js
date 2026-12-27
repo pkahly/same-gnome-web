@@ -13,7 +13,7 @@ function savedGame(...bottom) {
 }
 
 /** A started controller with fakes. Client coordinates equal cell coordinates. */
-function setUp({ game = null, scores = null, portrait = false, classic = false, continuous = false } = {}) {
+function setUp({ game = null, scores = null, portrait = false, classic = false, continuous = false, colours = null } = {}) {
   const data = { game, scores };
   const log = { message: '', gameOvers: [], scored: [], shown: null };
   const view = {
@@ -38,7 +38,7 @@ function setUp({ game = null, scores = null, portrait = false, classic = false, 
       load: (key, fallback) => data[key] ?? fallback,
       save: (key, value) => { data[key] = JSON.parse(JSON.stringify(value)); },
     },
-    settings: { size: 'small', classic, continuous },
+    settings: { size: 'small', classic, continuous, colours },
     ui: {
       isPortrait: () => portrait,
       setMessage: (text) => { log.message = text; },
@@ -334,4 +334,15 @@ test('a new game does not record an unfinished standard one', () => {
   const { controller, data } = setUp({ game: savedGame(0, 0, 1) });
   controller.newGame();
   assert.equal(data.scores, null);
+});
+
+test('a new game follows the setting for colours', () => {
+  assert.equal(setUp().controller.game.colours, 3);
+  assert.equal(setUp({ colours: 7 }).controller.game.colours, 7);
+});
+
+test('a score is recorded for the number of colours', () => {
+  const { click, data } = setUp({ game: { ...savedGame(0, 0, 1), colours: 6 } });
+  click(0);
+  assert.deepEqual(Object.keys(data.scores), ['small-6']);
 });

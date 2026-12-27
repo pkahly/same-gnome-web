@@ -297,13 +297,24 @@ label:has(input:focus-visible) { outline: 2px solid var(--accent); outline-offse
 
 .preview i { height: 28px; }
 
-.switch {
+.switch, .menu {
   display: flex;
   align-items: center;
   justify-content: space-between;
   gap: 16px;
   min-height: var(--control);
   font-weight: 600;
+  cursor: pointer;
+}
+
+select {
+  min-height: var(--control);
+  padding: 0 12px;
+  border: 0;
+  border-radius: 12px;
+  background: var(--fill);
+  color: inherit;
+  font: inherit;
   cursor: pointer;
 }
 

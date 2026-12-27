@@ -43,3 +43,11 @@ test('continuous games have their own table for each size', () => {
   assert.equal(tableFor('small', false), 'small');
   assert.equal(tableFor('small', true), 'small-continuous');
 });
+
+test('a number of colours other than that of the size has its own table', () => {
+  assert.equal(tableFor('small', false, 3), 'small');
+  assert.equal(tableFor('medium', true, 4), 'medium-continuous');
+  assert.equal(tableFor('small', false, 4), 'small-4');
+  assert.equal(tableFor('small', true, 12), 'small-12-continuous');
+  assert.equal(tableFor('small', false, null), 'small');
+});

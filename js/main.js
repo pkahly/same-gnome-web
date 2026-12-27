@@ -1,15 +1,16 @@
 /* Page wiring: input, settings and dialogs, ported from upstream/ui.c and upstream/input.c.
  * Copyright (c) 2004 Callum McKenzie. GPL-2.0-or-later. */
 import { Controller } from './controller.js';
-import { SIZES } from './game.js';
+import { MAX_COLOURS, MIN_COLOURS, SIZES, coloursFor, isColourCount } from './game.js';
 import { scoresFor, tableFor } from './scores.js';
 import * as storage from './storage.js';
 import { View } from './view.js';
 
+/** The first sheet of a theme has the original four objects. */
 const THEMES = {
-  shapes: { label: 'Shapes', url: 'assets/shapes.svg' },
-  stones: { label: 'Stones', url: 'assets/stones.png' },
-  planets: { label: 'Planets', url: 'assets/planets.png' },
+  shapes: { label: 'Shapes', urls: ['assets/shapes.svg', 'assets/shapes-extra.svg'] },
+  stones: { label: 'Stones', urls: ['assets/stones.png', 'assets/stones-extra.png'] },
+  planets: { label: 'Planets', urls: ['assets/planets.png', 'assets/planets-extra.webp'] },
 };
 
 const $ = (id) => document.getElementById(id);
@@ -25,6 +26,8 @@ const settings = {
   size: Object.hasOwn(SIZES, saved.size) ? saved.size : defaultSize,
   theme: Object.hasOwn(THEMES, saved.theme) ? saved.theme : 'shapes',
   continuous: saved.continuous === true,
+  /** The number of types of objects, or null for that of the board size. */
+  colours: isColourCount(saved.colours) ? saved.colours : null,
   classic: saved.classic === true,
 };
 
@@ -45,12 +48,16 @@ function setMessage(text) {
   $('message').textContent = text;
 }
 
-const storedScores = (size, continuous) => scoresFor(storage.load('scores', {}), tableFor(size, continuous));
+const storedScores = ({ size, continuous, colours }) =>
+  scoresFor(storage.load('scores', {}), tableFor(size, continuous, colours));
+
+/** The value of a menu of types of objects, where the first option is the standard number. */
+const parseColours = (value) => (value ? Number(value) : null);
 
 function refresh() {
   const { game, canUndo, canRedo } = controller;
   $('score').textContent = game.score;
-  $('best').textContent = Math.max(game.score, storedScores(game.size, game.continuous)[0]?.score ?? 0);
+  $('best').textContent = Math.max(game.score, storedScores(game)[0]?.score ?? 0);
   document.querySelector('[data-action="undo"]').disabled = !canUndo;
   document.querySelector('[data-action="redo"]').disabled = !canRedo;
 }
@@ -71,10 +78,11 @@ function openDialog(id) {
   $(id).scrollTop = 0;
 }
 
-function fillScores(size, continuous, highlight = 0) {
+function fillScores({ size, continuous, colours }, highlight = 0) {
   document.querySelector(`[name="scores-size"][value="${size}"]`).checked = true;
   $('scores-continuous').checked = continuous;
-  const scores = storedScores(size, continuous);
+  $('scores-colours').value = colours === SIZES[size].colours ? '' : colours ?? '';
+  const scores = storedScores({ size, continuous, colours });
   $('scores-list').replaceChildren(...scores.map(({ score, date }, i) => {
     const row = document.createElement('tr');
     row.classList.toggle('highlight', i + 1 === highlight);
@@ -86,7 +94,7 @@ function fillScores(size, continuous, highlight = 0) {
   $('scores-empty').hidden = scores.length > 0;
   $('scores-empty').textContent = continuous
     ? 'No scores yet. Starting a new game saves the score of a continuous one.'
-    : 'No scores yet. Finish a game at this size to set one.';
+    : 'No scores yet. Finish a game with these options to set one.';
 }
 
 /** Open the scores, headed by the result of a finished game if there is one. */
@@ -97,8 +105,7 @@ function openScores(heading, finished, place) {
   $('scores-new').hidden = !finished;
   // A stray click after the last move must not skip the result.
   $('scores').setAttribute('closedby', finished ? 'closerequest' : 'any');
-  const { size, continuous } = controller.game;
-  fillScores(size, continuous, place);
+  fillScores(controller.game, place);
   openDialog('scores');
 }
 
@@ -113,7 +120,7 @@ function showGameOver(place) {
 
 function setTheme(theme) {
   settings.theme = theme;
-  view.setTheme(THEMES[theme].url).catch(() => setMessage('No theme data was found.'));
+  view.setTheme(THEMES[theme].urls).catch(() => setMessage('No theme data was found.'));
 }
 
 const actions = {
@@ -132,6 +139,7 @@ const options = {
   size(value) { settings.size = value; },
   theme: setTheme,
   continuous(_, checked) { settings.continuous = checked; },
+  colours(value) { settings.colours = parseColours(value); },
   classic(_, checked) { settings.classic = checked; },
 };
 
@@ -209,28 +217,40 @@ function setUpSettings() {
     group.append(...Object.entries(SIZES).map(([value, { label, width, height }]) =>
       radio(group.dataset.sizes, value, element('span', {}, label),
         ...(group.dataset.sizes === 'size' ? [element('small', {}, `${width} × ${height}`)] : []))));
-  $('themes').append(...Object.entries(THEMES).map(([value, { label, url }]) =>
-    radio('theme', value, themePreview(url), element('span', {}, label))));
+  $('themes').append(...Object.entries(THEMES).map(([value, { label, urls }]) =>
+    radio('theme', value, themePreview(urls[0]), element('span', {}, label))));
 
-  for (const input of $('settings').querySelectorAll('input')) {
-    input.checked = input.type === 'radio' ? settings[input.name] === input.value : settings[input.name];
+  for (const select of document.querySelectorAll('[data-colours]')) {
+    select.add(new Option('Standard', ''));
+    for (let n = MIN_COLOURS; n <= MAX_COLOURS; n++) select.add(new Option(n));
+  }
+
+  for (const input of $('settings').querySelectorAll('input, select')) {
+    if (input.type === 'radio') input.checked = settings[input.name] === input.value;
+    else if (input.type === 'checkbox') input.checked = settings[input.name];
+    else input.value = settings[input.name] ?? '';
     input.addEventListener('change', () => {
       options[input.name](input.value, input.checked);
       storage.save('settings', settings);
     });
   }
 
-  let { size, continuous } = settings;
+  const rules = () => [settings.size, settings.continuous, coloursFor(settings.size, settings.colours)].join();
+  let current = rules();
   $('settings').addEventListener('close', () => {
-    if (settings.size !== size || settings.continuous !== continuous) controller.newGame();
-    ({ size, continuous } = settings);
+    if (rules() !== current) controller.newGame();
+    current = rules();
     canvas.focus();
   });
 }
 
 function setUpDialogs() {
   $('scores-filter').addEventListener('change', () =>
-    fillScores(document.querySelector('[name="scores-size"]:checked').value, $('scores-continuous').checked));
+    fillScores({
+      size: document.querySelector('[name="scores-size"]:checked').value,
+      continuous: $('scores-continuous').checked,
+      colours: parseColours($('scores-colours').value),
+    }));
   $('scores').addEventListener('close', () => {
     if (controller.game.over) controller.newGame();
     canvas.focus();

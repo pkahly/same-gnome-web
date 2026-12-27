@@ -1,6 +1,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { Game, NONE, SIZES, collapse, findGroup, hasMoves, newBoard, scoreFor } from '../js/game.js';
+import {
+  Game, MAX_COLOURS, MIN_COLOURS, NONE, SIZES, collapse, findGroup, hasMoves, newBoard, scoreFor,
+} from '../js/game.js';
 
 /** Build a board from rows of digits, with '_' for empty cells. */
 function board(...rows) {
@@ -207,6 +209,7 @@ test('invalid saves are rejected', () => {
     { ...valid, cells: valid.cells.map(() => 9) },
     { ...valid, cells: valid.cells.map(() => NONE) },
     { ...valid, width: 0 },
+    ...[null, 'x', 3.5, MIN_COLOURS - 1, MAX_COLOURS + 1].map((colours) => ({ ...valid, colours })),
   ]) assert.equal(Game.fromJSON(bad), null, JSON.stringify(bad)?.slice(0, 60));
 });
 
@@ -265,4 +268,24 @@ test('a save keeps its mode, and one without a mode is not continuous', () => {
   }
   const { continuous, ...old } = Game.create('small', false).toJSON();
   assert.equal(Game.fromJSON(old).continuous, false);
+});
+
+test('a game has the colours of its size unless a number is chosen', () => {
+  const colours = (g) => [g.colours, new Set(g.board.cells).size];
+  assert.deepEqual(colours(Game.create('small', false)), [3, 3]);
+  assert.deepEqual(colours(Game.create('medium', false, false, null)), [4, 4]);
+  assert.deepEqual(colours(Game.create('tiny', false, false, MAX_COLOURS)), [MAX_COLOURS, MAX_COLOURS]);
+});
+
+test('a continuous game refills with all of its chosen colours', () => {
+  const g = new Game('small', board('12', '00', '21'), 0, true, 5);
+  g.remove([2, 3], () => 0.99);
+  assert.deepEqual(g.board, board('44', '12', '21'));
+});
+
+test('a save keeps its number of colours, and one without it has those of its size', () => {
+  const saved = JSON.parse(JSON.stringify(Game.create('small', false, false, 12)));
+  assert.equal(Game.fromJSON(saved).colours, 12);
+  const { colours, ...old } = Game.create('medium', false).toJSON();
+  assert.equal(Game.fromJSON(old).colours, 4);
 });

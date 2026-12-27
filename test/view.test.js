@@ -10,7 +10,7 @@ const GAP = 2;
 /** A canvas stand-in that keeps what the latest repaint drew. */
 function fakeCanvas() {
   const canvas = { width: 0, height: 0, style: {} };
-  const clear = () => Object.assign(canvas, { balls: [], sizes: [], frames: [], highlights: [], cursors: [] });
+  const clear = () => Object.assign(canvas, { balls: [], sizes: [], frames: [], rows: [], highlights: [], cursors: [] });
   clear();
   const context = {
     canvas,
@@ -24,6 +24,7 @@ function fakeCanvas() {
       canvas.balls.push([x, y]);
       canvas.sizes.push(w);
       canvas.frames.push(sx / sw);
+      canvas.rows.push(sy / sh);
     },
   };
   canvas.getContext = () => context;
@@ -40,6 +41,7 @@ function setUp(t, { decode = async () => {}, reducedMotion = false, size = 2 * T
     devicePixelRatio: 1,
     ResizeObserver: class { observe() {} },
     Image: class {
+      width = 640;
       height = 160;
       decode() { return decode(this.src); }
     },
@@ -64,7 +66,7 @@ function setUp(t, { decode = async () => {}, reducedMotion = false, size = 2 * T
 test('the last repaint of a turn shows every ball at rest', async (t) => {
   const { view, canvas, run, wait } = setUp(t);
   view.setBoard({ width: 1, height: 2, cells: [0, NONE] });
-  await view.setTheme('theme.png');
+  await view.setTheme(['theme.png']);
   run();
   assert.deepEqual(canvas.balls, [[GAP, GAP]]);
 
@@ -89,7 +91,7 @@ test('a slow theme does not replace one chosen later', async (t) => {
     decode: (src) => new Promise((resolve, reject) => { loads[src] = { resolve, reject }; }),
   });
   view.setBoard({ width: 1, height: 1, cells: [0] });
-  const themes = ['slow', 'broken', 'chosen'].map((url) => view.setTheme(url));
+  const themes = ['slow', 'broken', 'chosen'].map((url) => view.setTheme([url]));
   loads.chosen.resolve();
   await themes[2];
   run();
@@ -104,7 +106,7 @@ test('a slow theme does not replace one chosen later', async (t) => {
 
 test('a theme that cannot be loaded is reported', async (t) => {
   const { view } = setUp(t, { decode: async () => { throw new Error('missing'); } });
-  await assert.rejects(view.setTheme('broken'), /missing/);
+  await assert.rejects(view.setTheme(['broken']), /missing/);
 });
 
 /** A turn that removes the lower of two balls, so the upper one falls. */
@@ -140,7 +142,7 @@ test('a turn reports when it is done, once', (t) => {
 
 test('showing a board cancels a turn', async (t) => {
   const { view, canvas, run } = setUp(t);
-  await view.setTheme('theme.png');
+  await view.setTheme(['theme.png']);
   const board = { width: 1, height: 2, cells: [0, 1] };
   view.setBoard(board);
   view.playTurn({ ...turn, done() { assert.fail('a cancelled turn is not done'); } });
@@ -153,7 +155,7 @@ test('showing a board cancels a turn', async (t) => {
 
 test('removed balls shrink away before the others fall', async (t) => {
   const { view, canvas, run } = setUp(t);
-  await view.setTheme('theme.png');
+  await view.setTheme(['theme.png']);
   view.setBoard({ width: 1, height: 2, cells: [0, 1] });
   view.playTurn({ ...turn, done() {} });
   run(1);
@@ -168,7 +170,7 @@ test('removed balls shrink away before the others fall', async (t) => {
 
 test('only selected balls spin, and they come to rest when deselected', async (t) => {
   const { view, canvas, run } = setUp(t);
-  await view.setTheme('theme.png');
+  await view.setTheme(['theme.png']);
   view.setBoard({ width: 1, height: 2, cells: [0, 1] });
   view.setSelection([0]);
   run(3.5 * TICK);
@@ -218,7 +220,7 @@ test('the centre of a group is in client coordinates', (t) => {
 
 test('reduced motion skips spinning and turn animations', async (t) => {
   const { view, canvas, run } = setUp(t, { reducedMotion: true });
-  await view.setTheme('theme.png');
+  await view.setTheme(['theme.png']);
   view.setBoard({ width: 1, height: 2, cells: [0, 1] });
   view.setSelection([0]);
   run(3.5 * TICK);
@@ -229,4 +231,21 @@ test('reduced motion skips spinning and turn animations', async (t) => {
   run(1);
   assert.equal(done, true);
   assert.deepEqual(canvas.balls, [[GAP, TILE + GAP]]);
+});
+
+test('a theme can continue on a second sheet with larger tiles', async (t) => {
+  const { view, canvas, run } = setUp(t);
+  const { Image } = globalThis;
+  globalThis.Image = class extends Image {
+    set src(url) { this.url = url; if (url === 'large') Object.assign(this, { width: 1600, height: 800 }); }
+  };
+  view.setBoard({ width: 1, height: 2, cells: [3, 11] });
+  await view.setTheme(['first', 'large']);
+  run();
+  assert.deepEqual(canvas.rows, [3, 11]);
+  const tiles = canvas.source;
+  const size = TILE - 2 * GAP;
+  assert.equal(tiles.height, 12 * size);
+  assert.deepEqual(tiles.rows.filter((_, i) => i % 16 === 0), [0, 1, 2, 3, 0, 1, 2, 3, 4, 5, 6, 7]);
+  assert.deepEqual(tiles.balls.at(-1), [15 * size, 11 * size]);
 });

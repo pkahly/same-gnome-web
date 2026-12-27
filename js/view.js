@@ -4,8 +4,6 @@ import { NONE } from './game.js';
 import { SPIN_FRAMES, Spinner } from './spinner.js';
 import { Timeline } from './timeline.js';
 
-const COLOURS = 4;
-
 const CURSOR = '#ffb746';
 const HIGHLIGHT = 'rgb(255 255 255 / 24%)';
 
@@ -21,7 +19,7 @@ export class View {
   #canvas;
   #ctx;
   #container;
-  #sheet = null;
+  #sheets = null;
   #loading = null;
   #tiles = null;
   #tile = 0;
@@ -45,18 +43,18 @@ export class View {
 
   get animating() { return this.#turn !== null; }
 
-  /** Load a theme. A later call supersedes one still loading. */
-  async setTheme(url) {
-    const sheet = new Image();
-    sheet.src = url;
-    this.#loading = sheet;
+  /** Load a theme from sheets of tiles, with a row for each colour and a column for each frame.
+   * A later call supersedes one still loading. */
+  async setTheme(urls) {
+    const sheets = urls.map((url) => Object.assign(new Image(), { src: url }));
+    this.#loading = sheets;
     try {
-      await sheet.decode();
+      await Promise.all(sheets.map((sheet) => sheet.decode()));
     } catch (error) {
-      if (this.#loading === sheet) throw error;
+      if (this.#loading === sheets) throw error;
     }
-    if (this.#loading !== sheet) return;
-    this.#sheet = sheet;
+    if (this.#loading !== sheets) return;
+    this.#sheets = sheets;
     this.#tiles = null;
     this.#invalidate();
   }
@@ -137,20 +135,24 @@ export class View {
     this.#invalidate();
   }
 
-  /** Scale the sheet once per tile size, tile by tile so neighbours don't bleed. */
+  /** Combine and scale the sheets once per tile size, tile by tile so neighbours don't bleed. */
   #scaledTiles() {
     if (!this.#tiles) {
       const size = this.#tile - 2 * gapFor(this.#tile);
-      const source = this.#sheet.height / COLOURS;
+      const rows = this.#sheets.flatMap((sheet) => {
+        const source = sheet.width / SPIN_FRAMES;
+        return Array.from({ length: Math.round(sheet.height / source) }, (_, row) => ({ sheet, source, row }));
+      });
       const tiles = document.createElement('canvas');
       tiles.width = size * SPIN_FRAMES;
-      tiles.height = size * COLOURS;
+      tiles.height = size * rows.length;
       const ctx = tiles.getContext('2d');
       ctx.imageSmoothingQuality = 'high';
-      for (let row = 0; row < COLOURS; row++)
+      rows.forEach(({ sheet, source, row }, colour) => {
         for (let col = 0; col < SPIN_FRAMES; col++)
-          ctx.drawImage(this.#sheet, col * source, row * source, source, source,
-            col * size, row * size, size, size);
+          ctx.drawImage(sheet, col * source, row * source, source, source,
+            col * size, colour * size, size, size);
+      });
       this.#tiles = tiles;
     }
     return this.#tiles;
@@ -209,7 +211,7 @@ export class View {
     ctx.clearRect(0, 0, ctx.canvas.width, ctx.canvas.height);
     if (this.#selection.length) this.#highlight(ctx, tile);
 
-    if (this.#sheet) {
+    if (this.#sheets) {
       const tiles = this.#scaledTiles();
       const gap = gapFor(tile);
       const size = tile - 2 * gap;

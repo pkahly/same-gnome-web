@@ -62,6 +62,13 @@ class GamePage {
 
   async press(name) { await this.page.getByRole('button', { name, exact: true }).click(); }
 
+  async setTypes(value) {
+    await this.press('Settings');
+    await this.page.locator('#settings').getByLabel('Types of objects').selectOption(value);
+    await this.page.locator('#settings').getByRole('button', { name: 'Close' }).click();
+    await expect(this.page.locator('#settings')).toBeHidden();
+  }
+
   /** Choose options in the settings dialog, then close it. */
   async set(...names) {
     await this.press('Settings');
@@ -341,3 +348,48 @@ test('continuous mode refills the board and keeps its own scores', async ({ game
   await game.scores.getByText('Continuous mode', { exact: true }).click();
   await expect(game.scores.getByText('No scores yet.')).toBeVisible();
 });
+
+test('choosing a number of types starts a new game with its own scores', async ({ game, page }) => {
+  const date = '2026-01-02T12:00:00.000Z';
+  await game.openRow([0, 0, 1], { scores: { small: [{ score: 9, date }], 'small-12': [{ score: 7, date }] } });
+  await expect(game.best).toHaveText('9');
+  await game.setTypes('12');
+  await expect(game.best).toHaveText('7');
+  expect(new Set((await game.stored('game')).cells).size).toBe(12);
+  await page.reload();
+  await expect(page.locator('select[name=colours]')).toHaveValue('12');
+
+  await game.press('High scores');
+  await expect(game.scores.locator('tbody tr')).toContainText(['7']);
+  await game.scores.getByLabel('Types of objects').selectOption('Standard');
+  await expect(game.scores.locator('tbody tr')).toContainText(['9']);
+});
+
+test('choosing the number of types that a size already has keeps the game', async ({ game }) => {
+  await game.openRow([0, 0, 0, 1, 1]);
+  await game.setTypes('3');
+  await expect(game.score).toHaveText('5');
+});
+
+test('an unknown stored number of types falls back to the standard', async ({ game, page }) => {
+  await game.open({ settings: { colours: 99 } });
+  await expect(page.locator('select[name=colours]')).toHaveValue('');
+  expect((await game.stored('game')).colours).toBe(3);
+});
+
+for (const theme of ['Shapes', 'Stones', 'Planets']) {
+  test(`${theme} has a picture for every type`, async ({ game, page }) => {
+    const types = Array.from({ length: 12 }, (_, i) => i);
+    await game.openRow(types, { game: {
+      size: 'small', colours: 12, score: 0, width, height,
+      cells: Array.from({ length: width * height }, (_, i) => (i < width ? 0 : i % width % 12)),
+    } });
+    await game.set(theme);
+    const pictures = () => page.locator('#board').evaluate((canvas, [columns, rows]) => {
+      const tile = canvas.width / columns;
+      return Array.from({ length: 12 }, (_, x) =>
+        canvas.getContext('2d').getImageData(x * tile, (rows - 1) * tile, tile, tile).data.join());
+    }, [width, height]);
+    await expect.poll(async () => new Set(await pictures()).size).toBe(12);
+  });
+}

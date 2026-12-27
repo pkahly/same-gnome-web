@@ -49,8 +49,8 @@ export class Controller {
     const old = this.#game;
     this.#replaced = old && !old.over ? { game: old, scores: this.#storage.load('scores', null) } : null;
     if (this.#replaced && old.continuous && old.score > 0) this.#recordScore();
-    const { size, continuous } = this.#settings;
-    this.#game = Game.create(size, this.#ui.isPortrait(), continuous);
+    const { size, continuous, colours } = this.#settings;
+    this.#game = Game.create(size, this.#ui.isPortrait(), continuous, colours);
     this.#storage.save('game', this.#game);
     this.#setCursor(null);
     this.#showBoard();
@@ -184,8 +184,8 @@ export class Controller {
   }
 
   #recordScore() {
-    const { size, continuous, score } = this.#game;
-    const table = tableFor(size, continuous);
+    const { size, continuous, colours, score } = this.#game;
+    const table = tableFor(size, continuous, colours);
     const all = this.#storage.load('scores', {});
     const { scores, place } = addScore(scoresFor(all, table), score, new Date().toISOString());
     this.#storage.save('scores', { ...all, [table]: scores });

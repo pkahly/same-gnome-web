@@ -10,21 +10,21 @@
 <link rel="icon" href="assets/icon.svg" type="image/svg+xml">
 <link rel="apple-touch-icon" href="assets/icon-180.png">
 <link rel="manifest" href="manifest.webmanifest">
-<link rel="stylesheet" href="style.css?v=5c205256">
+<link rel="stylesheet" href="style.css?v=78079bb5">
 <script type="importmap">
 {
   "imports": {
-    "./js/controller.js": "./js/controller.js?v=7be24247",
-    "./js/game.js": "./js/game.js?v=3e504365",
-    "./js/scores.js": "./js/scores.js?v=f8a5b73b",
+    "./js/controller.js": "./js/controller.js?v=27013b7d",
+    "./js/game.js": "./js/game.js?v=1c8268af",
+    "./js/scores.js": "./js/scores.js?v=29808730",
     "./js/spinner.js": "./js/spinner.js?v=1061bfd7",
     "./js/storage.js": "./js/storage.js?v=bc30fc2f",
     "./js/timeline.js": "./js/timeline.js?v=c480424e",
-    "./js/view.js": "./js/view.js?v=a24c7647"
+    "./js/view.js": "./js/view.js?v=49ddf567"
   }
 }
 </script>
-<script type="module" src="js/main.js?v=96ab41e6"></script>
+<script type="module" src="js/main.js?v=1754f891"></script>
 </head>
 <body>
 <svg hidden>
@@ -76,7 +76,11 @@
     <label class="switch"><span>Continuous mode</span><input type="checkbox" role="switch" name="continuous" aria-describedby="continuous-note"></label>
     <p class="note" id="continuous-note">New objects drop in to replace the ones you remove.</p>
   </div>
-  <p class="note">A different size or mode starts a new game when you close settings.</p>
+  <div>
+    <label class="menu"><span>Types of objects</span><select name="colours" data-colours aria-describedby="colours-note"></select></label>
+    <p class="note" id="colours-note">More types make the game harder. Standard is 3 on Tiny and Small boards and 4 on larger ones.</p>
+  </div>
+  <p class="note">A different size, mode or number of types starts a new game when you close settings.</p>
   <fieldset>
     <legend>Theme</legend>
     <div id="themes"></div>
@@ -93,6 +97,7 @@
   <div id="scores-filter">
     <div class="segments" role="group" aria-label="Board size" data-sizes="scores-size"></div>
     <label class="switch"><span>Continuous mode</span><input type="checkbox" role="switch" id="scores-continuous"></label>
+    <label class="menu"><span>Types of objects</span><select id="scores-colours" data-colours></select></label>
   </div>
   <table>
     <thead><tr><th>Rank</th><th>Score</th><th>Date</th></tr></thead>

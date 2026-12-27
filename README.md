@@ -12,6 +12,10 @@ board earns 1000 points.
 In continuous mode, a switch in settings, new objects drop in from the top to replace the removed ones.
 Starting a new game saves the score. Each board size has separate high scores for this mode.
 
+The number of types of objects can be set from 3 to 12 in settings. Each number has its own high scores.
+With 12, the Planets theme has the four originals and all eight planets from
+[Slingshot](https://github.com/pkahly/slingshot-web).
+
 | Input    | Select           | Remove            |
 | -------- | ---------------- | ----------------- |
 | Mouse    | Point at a group | Click             |
@@ -47,12 +51,16 @@ The browser tests in `e2e/` use [Playwright](https://playwright.dev):
 - `js/view.js`: canvas rendering
 - `js/main.js`: input, settings, dialogs
 
+`scripts/extra_tiles.py` makes the `*-extra` images in `assets/`, for the types after the first four. It requires
+numpy and Pillow, and a copy of the Slingshot source.
+
 To host it, set GitHub Pages to deploy from the root of the `master` branch.
 
 ## Differences from the original
 
 - A Tiny board size, 12 × 8, is new. It is the default on phones.
 - Continuous mode is new.
+- The number of types of objects can be chosen, and each theme has eight more.
 - When a new game starts in a portrait window, the board's width and height are swapped.
 - Undo during an animation can be redone.
 - Turns animate faster. Settings has a switch for the original speed.
@@ -65,7 +73,9 @@ To host it, set GitHub Pages to deploy from the root of the `master` branch.
 Same GNOME was written by Callum McKenzie (2004), succeeding the 1997 game by Miguel de Icaza,
 Federico Mena and Horacio Peña. `upstream/` holds the C source from
 [gnome-games 2.28.2](https://download.gnome.org/sources/gnome-games/2.28/), the last stable
-series to include it. The images in `assets/` come from the same release, except `shapes.svg`; the PNG icons are
-rendered from its SVG icon.
+series to include it. The images in `assets/` come from the same release, except `shapes.svg` and the
+`*-extra` images; the PNG icons are rendered from its SVG icon. `planets-extra.webp` is made from the planets of
+Slingshot, copyright © 2007 Jonathan Musther and Bart Mak, GPL-2.0-or-later. `stones-extra.png` recolours the
+original stones.
 
 GPL-2.0-or-later; see [LICENSE](LICENSE).
