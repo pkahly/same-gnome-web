@@ -14,7 +14,7 @@ const THEMES = {
   planets: {
     label: 'Planets',
     urls: ['assets/planets.png', 'assets/planets-extra.webp'],
-    order: [0, 1, 11, 6, 5, 4, 8, 7, 2, 3, 9, 10],
+    order: [0, 1, 11, 4, 5, 6, 8, 7, 2, 3, 9, 10],
   },
 };
 

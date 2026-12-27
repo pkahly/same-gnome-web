@@ -399,5 +399,5 @@ test('the planets preview shows the first four in the order of play', async ({ g
   const tiles = await page.locator('label:has([value=planets]) .preview i').evaluateAll((nodes) =>
     nodes.map(({ style }) => [style.backgroundImage.match(/planets[^"]*/)[0], parseFloat(style.backgroundPositionY)]));
   expect(tiles.map(([file]) => file)).toEqual(['planets.png', 'planets.png', 'planets-extra.webp', 'planets-extra.webp']);
-  expect(tiles.map(([, y]) => Math.round(y))).toEqual([0, 33, 100, 29]);
+  expect(tiles.map(([, y]) => Math.round(y))).toEqual([0, 33, 100, 0]);
 });
