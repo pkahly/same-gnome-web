@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { addScore, scoresFor } from '../js/scores.js';
+import { addScore, scoresFor, tableFor } from '../js/scores.js';
 
 const list = (...scores) => scores.map((score) => ({ score, date: 'd' }));
 
@@ -37,4 +37,9 @@ test('malformed stored scores are ignored', () => {
   const good = { score: 5, date: '2026-01-02T03:04:05.000Z' };
   const small = [null, 3, { score: 'x', date: good.date }, { score: 4, date: 'never' }, { score: 4 }, good];
   assert.deepEqual(scoresFor({ small }, 'small'), [good]);
+});
+
+test('continuous games have their own table for each size', () => {
+  assert.equal(tableFor('small', false), 'small');
+  assert.equal(tableFor('small', true), 'small-continuous');
 });

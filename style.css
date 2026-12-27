@@ -240,7 +240,6 @@ dialog .primary { width: 100%; }
 .note { font-size: 14px; color: var(--muted); }
 
 fieldset { min-width: 0; padding: 0; border: 0; }
-fieldset .note { margin-top: 8px; }
 legend { padding: 0; margin-bottom: 8px; font-weight: 600; }
 
 .segments {
@@ -307,6 +306,8 @@ label:has(input:focus-visible) { outline: 2px solid var(--accent); outline-offse
   font-weight: 600;
   cursor: pointer;
 }
+
+#scores-filter { display: grid; gap: 8px; }
 
 .switch input {
   appearance: none;

@@ -44,9 +44,10 @@ export function findGroup({ width, height, cells }, x, y) {
   return [...group];
 }
 
-/** Drop balls into gaps, then close empty columns leftward.
- * `moves` lists the start and end position of every remaining ball. */
-export function collapse({ width, height, cells }) {
+/** Drop balls into gaps, then close empty columns leftward. With `newColour`, a function returning
+ * a colour, new balls fill every column from above instead, so none are left empty.
+ * `moves` lists the start and end position of every ball; new ones start above the board. */
+export function collapse({ width, height, cells }, newColour = null) {
   const after = Array(cells.length).fill(NONE);
   const moves = [];
   let toX = 0;
@@ -58,6 +59,11 @@ export function collapse({ width, height, cells }) {
       after[toY * width + toX] = colour;
       moves.push({ colour, fromX, toX, fromY, toY });
       toY--;
+    }
+    for (const gap = toY + 1; newColour && toY >= 0; toY--) {
+      const colour = newColour();
+      after[toY * width + toX] = colour;
+      moves.push({ colour, fromX, toX, fromY: toY - gap, toY });
     }
     if (toY < height - 1) toX++;
   }
@@ -76,16 +82,17 @@ export class Game {
   #history;
   #position = 0;
 
-  constructor(size, board, score = 0) {
+  /** In a `continuous` game, new balls replace the removed ones. */
+  constructor(size, board, score = 0, continuous = false) {
     this.size = size;
+    this.continuous = continuous;
     this.#history = [{ board, score }];
   }
 
-  static create(size, portrait) {
+  static create(size, portrait, continuous = false) {
     const { width, height, colours } = SIZES[size];
-    return new Game(size, portrait
-      ? newBoard(height, width, colours)
-      : newBoard(width, height, colours));
+    const board = portrait ? newBoard(height, width, colours) : newBoard(width, height, colours);
+    return new Game(size, board, 0, continuous);
   }
 
   get board() { return this.#history[this.#position].board; }
@@ -99,12 +106,14 @@ export class Game {
   redo() { if (this.canRedo) this.#position++; }
 
   /** Remove a group from findGroup(). Returns the moves from collapse(), or null if it is too small. */
-  remove(group) {
+  remove(group, random = Math.random) {
     if (group.length < 2) return null;
     const cells = [...this.board.cells];
     for (const i of group) cells[i] = NONE;
 
-    const { board, moves } = collapse({ ...this.board, cells });
+    const { colours } = SIZES[this.size];
+    const newColour = this.continuous ? () => Math.floor(random() * colours) : null;
+    const { board, moves } = collapse({ ...this.board, cells }, newColour);
     const bonus = isEmpty(board) ? CLEAR_BONUS : 0;
     const score = this.score + scoreFor(group.length) + bonus;
     this.#history.splice(++this.#position, Infinity, { board, score });
@@ -112,12 +121,12 @@ export class Game {
   }
 
   toJSON() {
-    return { size: this.size, score: this.score, ...this.board };
+    return { size: this.size, continuous: this.continuous, score: this.score, ...this.board };
   }
 
   /** Restore a saved game, or return null if the data is not a playable game. */
   static fromJSON(data) {
-    const { size, score, width, height, cells } = data ?? {};
+    const { size, continuous, score, width, height, cells } = data ?? {};
     if (!Object.hasOwn(SIZES, size) || !Number.isInteger(score)) return null;
 
     const spec = SIZES[size];
@@ -126,7 +135,7 @@ export class Game {
     if (!fits || !Array.isArray(cells) || cells.length !== width * height) return null;
     if (!cells.every((c) => Number.isInteger(c) && c >= NONE && c < spec.colours)) return null;
 
-    const game = new Game(size, { width, height, cells }, score);
+    const game = new Game(size, { width, height, cells }, score, continuous === true);
     return game.over ? null : game;
   }
 }

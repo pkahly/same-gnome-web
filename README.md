@@ -9,6 +9,9 @@ works with mouse, keyboard and touch.
 Remove groups of two or more matching objects. A group of *n* scores (*n* − 2)², and clearing the
 board earns 1000 points.
 
+In continuous mode, a switch in settings, new objects drop in from the top to replace the removed ones.
+Starting a new game saves the score. Each board size has separate high scores for this mode.
+
 | Input    | Select           | Remove            |
 | -------- | ---------------- | ----------------- |
 | Mouse    | Point at a group | Click             |
@@ -49,6 +52,7 @@ To host it, set GitHub Pages to deploy from the root of the `master` branch.
 ## Differences from the original
 
 - A Tiny board size, 12 × 8, is new. It is the default on phones.
+- Continuous mode is new.
 - When a new game starts in a portrait window, the board's width and height are swapped.
 - Undo during an animation can be redone.
 - Turns animate faster. Settings has a switch for the original speed.

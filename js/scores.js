@@ -12,8 +12,11 @@ export function addScore(scores, score, date) {
 
 const isScore = (entry) => Number.isInteger(entry?.score) && !Number.isNaN(Date.parse(entry.date));
 
-/** The valid entries for a board size in stored scores, which may be malformed. */
-export function scoresFor(stored, size) {
-  const scores = stored?.[size];
+/** The key in stored scores for a board size and mode. */
+export const tableFor = (size, continuous) => (continuous ? `${size}-continuous` : size);
+
+/** The valid entries of a table in stored scores, which may be malformed. */
+export function scoresFor(stored, table) {
+  const scores = stored?.[table];
   return Array.isArray(scores) ? scores.filter(isScore) : [];
 }

@@ -10,13 +10,13 @@
 <link rel="icon" href="assets/icon.svg" type="image/svg+xml">
 <link rel="apple-touch-icon" href="assets/icon-180.png">
 <link rel="manifest" href="manifest.webmanifest">
-<link rel="stylesheet" href="style.css?v=9dcda186">
+<link rel="stylesheet" href="style.css?v=5c205256">
 <script type="importmap">
 {
   "imports": {
-    "./js/controller.js": "./js/controller.js?v=8f0cc6ad",
-    "./js/game.js": "./js/game.js?v=aca21499",
-    "./js/scores.js": "./js/scores.js?v=c6fddb32",
+    "./js/controller.js": "./js/controller.js?v=7be24247",
+    "./js/game.js": "./js/game.js?v=3e504365",
+    "./js/scores.js": "./js/scores.js?v=f8a5b73b",
     "./js/spinner.js": "./js/spinner.js?v=1061bfd7",
     "./js/storage.js": "./js/storage.js?v=bc30fc2f",
     "./js/timeline.js": "./js/timeline.js?v=c480424e",
@@ -24,7 +24,7 @@
   }
 }
 </script>
-<script type="module" src="js/main.js?v=93095b9d"></script>
+<script type="module" src="js/main.js?v=96ab41e6"></script>
 </head>
 <body>
 <svg hidden>
@@ -71,8 +71,12 @@
   <fieldset>
     <legend>Board size</legend>
     <div class="segments" data-sizes="size"></div>
-    <p class="note">A different size starts a new game when you close settings.</p>
   </fieldset>
+  <div>
+    <label class="switch"><span>Continuous mode</span><input type="checkbox" role="switch" name="continuous" aria-describedby="continuous-note"></label>
+    <p class="note" id="continuous-note">New objects drop in to replace the ones you remove.</p>
+  </div>
+  <p class="note">A different size or mode starts a new game when you close settings.</p>
   <fieldset>
     <legend>Theme</legend>
     <div id="themes"></div>
@@ -86,12 +90,15 @@
     <p id="result-score"></p>
     <p id="result-place"></p>
   </div>
-  <div class="segments" id="scores-size" role="group" aria-label="Board size" data-sizes="scores-size"></div>
+  <div id="scores-filter">
+    <div class="segments" role="group" aria-label="Board size" data-sizes="scores-size"></div>
+    <label class="switch"><span>Continuous mode</span><input type="checkbox" role="switch" id="scores-continuous"></label>
+  </div>
   <table>
     <thead><tr><th>Rank</th><th>Score</th><th>Date</th></tr></thead>
     <tbody id="scores-list"></tbody>
   </table>
-  <p id="scores-empty">No scores yet. Finish a game at this size to set one.</p>
+  <p id="scores-empty"></p>
   <form method="dialog" id="scores-new"><button class="primary" autofocus>New game</button></form>
 </dialog>
 
@@ -104,6 +111,9 @@
     <div><dt>Mouse</dt><dd>Point at a group and click.</dd></div>
     <div><dt>Keyboard</dt><dd>Move with the arrow keys and press Space or Enter.</dd></div>
   </dl>
+  <h3>Continuous mode</h3>
+  <p>Turn this on in settings to have new objects drop in from the top after each turn. The game goes on
+    for as long as you like, and starting a new game saves your score.</p>
   <h3>Scoring</h3>
   <p>A group of <i>n</i> objects scores (<i>n</i> − 2)² points, so one big group beats several small
     ones. Clearing the board earns 1000 more.</p>

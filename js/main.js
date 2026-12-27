@@ -2,7 +2,7 @@
  * Copyright (c) 2004 Callum McKenzie. GPL-2.0-or-later. */
 import { Controller } from './controller.js';
 import { SIZES } from './game.js';
-import { scoresFor } from './scores.js';
+import { scoresFor, tableFor } from './scores.js';
 import * as storage from './storage.js';
 import { View } from './view.js';
 
@@ -24,6 +24,7 @@ const saved = storage.load('settings', {});
 const settings = {
   size: Object.hasOwn(SIZES, saved.size) ? saved.size : defaultSize,
   theme: Object.hasOwn(THEMES, saved.theme) ? saved.theme : 'shapes',
+  continuous: saved.continuous === true,
   classic: saved.classic === true,
 };
 
@@ -44,12 +45,12 @@ function setMessage(text) {
   $('message').textContent = text;
 }
 
-const storedScores = (size) => scoresFor(storage.load('scores', {}), size);
+const storedScores = (size, continuous) => scoresFor(storage.load('scores', {}), tableFor(size, continuous));
 
 function refresh() {
   const { game, canUndo, canRedo } = controller;
   $('score').textContent = game.score;
-  $('best').textContent = Math.max(game.score, storedScores(game.size)[0]?.score ?? 0);
+  $('best').textContent = Math.max(game.score, storedScores(game.size, game.continuous)[0]?.score ?? 0);
   document.querySelector('[data-action="undo"]').disabled = !canUndo;
   document.querySelector('[data-action="redo"]').disabled = !canRedo;
 }
@@ -70,9 +71,10 @@ function openDialog(id) {
   $(id).scrollTop = 0;
 }
 
-function fillScores(size, highlight = 0) {
+function fillScores(size, continuous, highlight = 0) {
   document.querySelector(`[name="scores-size"][value="${size}"]`).checked = true;
-  const scores = storedScores(size);
+  $('scores-continuous').checked = continuous;
+  const scores = storedScores(size, continuous);
   $('scores-list').replaceChildren(...scores.map(({ score, date }, i) => {
     const row = document.createElement('tr');
     row.classList.toggle('highlight', i + 1 === highlight);
@@ -82,17 +84,21 @@ function fillScores(size, highlight = 0) {
   }));
   document.querySelector('#scores table').hidden = scores.length === 0;
   $('scores-empty').hidden = scores.length > 0;
+  $('scores-empty').textContent = continuous
+    ? 'No scores yet. Starting a new game saves the score of a continuous one.'
+    : 'No scores yet. Finish a game at this size to set one.';
 }
 
 /** Open the scores, headed by the result of a finished game if there is one. */
 function openScores(heading, finished, place) {
   $('scores-heading').textContent = heading;
   $('result').hidden = !finished;
-  $('scores-size').hidden = finished;
+  $('scores-filter').hidden = finished;
   $('scores-new').hidden = !finished;
   // A stray click after the last move must not skip the result.
   $('scores').setAttribute('closedby', finished ? 'closerequest' : 'any');
-  fillScores(controller.game.size, place);
+  const { size, continuous } = controller.game;
+  fillScores(size, continuous, place);
   openDialog('scores');
 }
 
@@ -125,6 +131,7 @@ const actions = {
 const options = {
   size(value) { settings.size = value; },
   theme: setTheme,
+  continuous(_, checked) { settings.continuous = checked; },
   classic(_, checked) { settings.classic = checked; },
 };
 
@@ -213,16 +220,17 @@ function setUpSettings() {
     });
   }
 
-  let { size } = settings;
+  let { size, continuous } = settings;
   $('settings').addEventListener('close', () => {
-    if (settings.size !== size) controller.newGame();
-    ({ size } = settings);
+    if (settings.size !== size || settings.continuous !== continuous) controller.newGame();
+    ({ size, continuous } = settings);
     canvas.focus();
   });
 }
 
 function setUpDialogs() {
-  $('scores-size').addEventListener('change', (event) => fillScores(event.target.value));
+  $('scores-filter').addEventListener('change', () =>
+    fillScores(document.querySelector('[name="scores-size"]:checked').value, $('scores-continuous').checked));
   $('scores').addEventListener('close', () => {
     if (controller.game.over) controller.newGame();
     canvas.focus();

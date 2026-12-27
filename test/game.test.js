@@ -209,3 +209,60 @@ test('invalid saves are rejected', () => {
     { ...valid, width: 0 },
   ]) assert.equal(Game.fromJSON(bad), null, JSON.stringify(bad)?.slice(0, 60));
 });
+
+/** A random source that makes new balls take the given colours in turn, on a three-colour board. */
+const drops = (...colours) => () => (colours.shift() + 0.5) / 3;
+
+test('a continuous game refills each column from the top', () => {
+  const g = new Game('small', board('12', '00', '21'), 0, true);
+  const moves = g.remove([2, 3], drops(2, 1));
+  assert.deepEqual(g.board, board('21', '12', '21'));
+  assert.deepEqual(moves.filter((m) => m.fromY < 0), [
+    { colour: 2, fromX: 0, toX: 0, fromY: -1, toY: 0 },
+    { colour: 1, fromX: 1, toX: 1, fromY: -1, toY: 0 },
+  ]);
+});
+
+test('a continuous game refills an empty column in place', () => {
+  const g = new Game('small', board('01', '02'), 0, true);
+  const moves = g.remove([0, 2], drops(1, 2));
+  assert.deepEqual(g.board, board('21', '12'));
+  assert.deepEqual(moves.filter((m) => m.fromX === 0), [
+    { colour: 1, fromX: 0, toX: 0, fromY: -1, toY: 1 },
+    { colour: 2, fromX: 0, toX: 0, fromY: -2, toY: 0 },
+  ]);
+  assert.ok(moves.every((m) => m.fromX === m.toX));
+});
+
+test('a continuous game keeps a full board in the colours of its size', () => {
+  for (const [size, { colours }] of Object.entries(SIZES)) {
+    const g = Game.create(size, false, true);
+    for (let turn = 0; turn < 20 && !g.over; turn++) {
+      const { width, cells } = g.board;
+      const group = cells.map((_, i) => findGroup(g.board, i % width, Math.floor(i / width)))
+        .find((found) => found.length > 1);
+      g.remove(group);
+      assert.ok(g.board.cells.every((c) => Number.isInteger(c) && c >= 0 && c < colours));
+    }
+  }
+});
+
+test('redo brings back the same new balls', () => {
+  const g = Game.create('small', false, true);
+  const { width, cells } = g.board;
+  g.remove(cells.map((_, i) => findGroup(g.board, i % width, Math.floor(i / width)))
+    .find((found) => found.length > 1));
+  const after = g.board;
+  g.undo();
+  g.redo();
+  assert.deepEqual(g.board, after);
+});
+
+test('a save keeps its mode, and one without a mode is not continuous', () => {
+  for (const continuous of [false, true]) {
+    const saved = JSON.parse(JSON.stringify(Game.create('small', false, continuous)));
+    assert.equal(Game.fromJSON(saved).continuous, continuous);
+  }
+  const { continuous, ...old } = Game.create('small', false).toJSON();
+  assert.equal(Game.fromJSON(old).continuous, false);
+});

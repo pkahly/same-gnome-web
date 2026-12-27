@@ -13,7 +13,7 @@ function savedGame(...bottom) {
 }
 
 /** A started controller with fakes. Client coordinates equal cell coordinates. */
-function setUp({ game = null, scores = null, portrait = false, classic = false } = {}) {
+function setUp({ game = null, scores = null, portrait = false, classic = false, continuous = false } = {}) {
   const data = { game, scores };
   const log = { message: '', gameOvers: [], scored: [], shown: null };
   const view = {
@@ -38,7 +38,7 @@ function setUp({ game = null, scores = null, portrait = false, classic = false }
       load: (key, fallback) => data[key] ?? fallback,
       save: (key, value) => { data[key] = JSON.parse(JSON.stringify(value)); },
     },
-    settings: { size: 'small', classic },
+    settings: { size: 'small', classic, continuous },
     ui: {
       isPortrait: () => portrait,
       setMessage: (text) => { log.message = text; },
@@ -294,4 +294,44 @@ test('a turn reports the points it scored', () => {
   const { click, log } = setUp({ game: savedGame(0, 0, 0, 1, 1) });
   click(0);
   assert.deepEqual(log.scored, [[1, 3]]);
+});
+
+const continuousGame = (...bottom) => ({ ...savedGame(...bottom), continuous: true });
+
+test('a new game follows the continuous setting', () => {
+  for (const continuous of [false, true])
+    assert.equal(setUp({ continuous }).controller.game.continuous, continuous);
+});
+
+test('a new game records the score of a continuous one, and undo takes it back', () => {
+  const small = [{ score: 9, date: '2026-01-02T03:04:05.000Z' }];
+  const { controller, data } = setUp({ game: continuousGame(0, 0, 1), scores: { small } });
+  controller.newGame();
+  assert.deepEqual(data.scores['small-continuous'].map((s) => s.score), [5]);
+  assert.deepEqual(data.scores.small, small);
+  controller.undo();
+  assert.equal(controller.game.score, 5);
+  assert.deepEqual(data.scores, { small });
+  controller.newGame();
+  assert.equal(data.scores['small-continuous'].length, 1);
+});
+
+test('undoing back to a second new game keeps earlier scores', () => {
+  const { controller, data } = setUp({ game: continuousGame(0, 0, 1), continuous: true });
+  controller.newGame();
+  controller.newGame();
+  controller.undo();
+  assert.deepEqual(data.scores['small-continuous'].map((s) => s.score), [5]);
+});
+
+test('a new game does not record a continuous game without points', () => {
+  const { controller, data } = setUp({ game: { ...continuousGame(0, 0, 1), score: 0 } });
+  controller.newGame();
+  assert.equal(data.scores, null);
+});
+
+test('a new game does not record an unfinished standard one', () => {
+  const { controller, data } = setUp({ game: savedGame(0, 0, 1) });
+  controller.newGame();
+  assert.equal(data.scores, null);
 });

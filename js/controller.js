@@ -1,7 +1,7 @@
 /* Game flow, ported from upstream/ui.c and upstream/input.c.
  * Copyright (c) 2004 Callum McKenzie. GPL-2.0-or-later. */
 import { CLEAR_BONUS, Game, findGroup, scoreFor } from './game.js';
-import { addScore, scoresFor } from './scores.js';
+import { addScore, scoresFor, tableFor } from './scores.js';
 
 function pointsMessage(count) {
   if (count < 2) return '';
@@ -18,7 +18,8 @@ export class Controller {
   #settings;
   #ui;
   #game = null;
-  /** The unfinished game that a new one replaced, until the first move. */
+  /** The unfinished game that a new one replaced and the stored scores before that,
+   * as {game, scores}, until the first move. */
   #replaced = null;
   #selection = [];
   #cursor = null;
@@ -42,10 +43,14 @@ export class Controller {
     else this.newGame();
   }
 
-  /** Begin a new game. Undo brings back an unfinished one. */
+  /** Begin a new game. Undo brings back an unfinished one.
+   * A continuous game rarely runs out of moves, so its score is recorded here. */
   newGame() {
-    this.#replaced = this.#game && !this.#game.over ? this.#game : null;
-    this.#game = Game.create(this.#settings.size, this.#ui.isPortrait());
+    const old = this.#game;
+    this.#replaced = old && !old.over ? { game: old, scores: this.#storage.load('scores', null) } : null;
+    if (this.#replaced && old.continuous && old.score > 0) this.#recordScore();
+    const { size, continuous } = this.#settings;
+    this.#game = Game.create(size, this.#ui.isPortrait(), continuous);
     this.#storage.save('game', this.#game);
     this.#setCursor(null);
     this.#showBoard();
@@ -57,7 +62,8 @@ export class Controller {
     if (this.#game.canUndo) {
       this.#game.undo();
     } else {
-      this.#game = this.#replaced;
+      this.#game = this.#replaced.game;
+      this.#storage.save('scores', this.#replaced.scores);
       this.#replaced = null;
       this.#setCursor(null);
     }
@@ -178,10 +184,11 @@ export class Controller {
   }
 
   #recordScore() {
-    const { size, score } = this.#game;
+    const { size, continuous, score } = this.#game;
+    const table = tableFor(size, continuous);
     const all = this.#storage.load('scores', {});
-    const { scores, place } = addScore(scoresFor(all, size), score, new Date().toISOString());
-    this.#storage.save('scores', { ...all, [size]: scores });
+    const { scores, place } = addScore(scoresFor(all, table), score, new Date().toISOString());
+    this.#storage.save('scores', { ...all, [table]: scores });
     return place;
   }
 }

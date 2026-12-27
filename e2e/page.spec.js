@@ -312,3 +312,32 @@ test('the size labels fit on a narrow phone', async ({ game, page }) => {
     labels.filter((label) => label.scrollWidth > label.clientWidth).map((label) => label.textContent));
   expect(overflowing).toEqual([]);
 });
+
+test('continuous mode refills the board and keeps its own scores', async ({ game, page }) => {
+  await game.openRow([0, 0, 0, 1, 1]);
+  await game.set('Continuous mode');
+  await expect(game.score).toHaveText('0');
+  expect((await game.stored('game')).continuous).toBe(true);
+
+  // Three matching balls in the corner of a full board.
+  await page.evaluate(([w, h]) => {
+    const cells = Array.from({ length: w * h }, (_, i) => (i % w + Math.floor(i / w)) % 3);
+    cells.fill(0, w * (h - 1), w * (h - 1) + 3);
+    localStorage.setItem('same-gnome.game',
+      JSON.stringify({ size: 'small', continuous: true, score: 5, width: w, height: h, cells }));
+  }, [width, height]);
+  await page.reload();
+  await expect(page.locator('input[name=continuous]')).toBeChecked();
+  await game.click(0);
+  await expect(game.score).not.toHaveText('5');
+  expect((await game.stored('game')).cells).not.toContain(NONE);
+
+  const score = await game.score.textContent();
+  await game.press('New game');
+  await expect(game.score).toHaveText('0');
+  await expect(game.best).toHaveText(score);
+  await game.press('High scores');
+  await expect(game.scores.locator('tbody tr')).toHaveCount(1);
+  await game.scores.getByText('Continuous mode', { exact: true }).click();
+  await expect(game.scores.getByText('No scores yet.')).toBeVisible();
+});
