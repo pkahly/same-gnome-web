@@ -20,6 +20,7 @@ export class View {
   #ctx;
   #container;
   #sheets = null;
+  #order = null;
   #loading = null;
   #tiles = null;
   #tile = 0;
@@ -44,8 +45,8 @@ export class View {
   get animating() { return this.#turn !== null; }
 
   /** Load a theme from sheets of tiles, with a row for each colour and a column for each frame.
-   * A later call supersedes one still loading. */
-  async setTheme(urls) {
+   * `order` lists the rows, counted across all sheets, in the order of the colours. A later call supersedes one still loading. */
+  async setTheme(urls, order = null) {
     const sheets = urls.map((url) => Object.assign(new Image(), { src: url }));
     this.#loading = sheets;
     try {
@@ -55,6 +56,7 @@ export class View {
     }
     if (this.#loading !== sheets) return;
     this.#sheets = sheets;
+    this.#order = order;
     this.#tiles = null;
     this.#invalidate();
   }
@@ -139,10 +141,11 @@ export class View {
   #scaledTiles() {
     if (!this.#tiles) {
       const size = this.#tile - 2 * gapFor(this.#tile);
-      const rows = this.#sheets.flatMap((sheet) => {
+      const all = this.#sheets.flatMap((sheet) => {
         const source = sheet.width / SPIN_FRAMES;
         return Array.from({ length: Math.round(sheet.height / source) }, (_, row) => ({ sheet, source, row }));
       });
+      const rows = this.#order?.map((i) => all[i]) ?? all;
       const tiles = document.createElement('canvas');
       tiles.width = size * SPIN_FRAMES;
       tiles.height = size * rows.length;

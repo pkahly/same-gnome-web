@@ -6,11 +6,16 @@ import { scoresFor, tableFor } from './scores.js';
 import * as storage from './storage.js';
 import { View } from './view.js';
 
-/** The first sheet of a theme has the original four objects. */
+/** The first sheet of a theme has the original four objects. `order` is that of View.setTheme(). */
+const ORIGINALS = 4;
 const THEMES = {
   shapes: { label: 'Shapes', urls: ['assets/shapes.svg', 'assets/shapes-extra.svg'] },
   stones: { label: 'Stones', urls: ['assets/stones.png', 'assets/stones-extra.png'] },
-  planets: { label: 'Planets', urls: ['assets/planets.png', 'assets/planets-extra.webp'] },
+  planets: {
+    label: 'Planets',
+    urls: ['assets/planets.png', 'assets/planets-extra.webp'],
+    order: [0, 1, 11, 6, 5, 4, 8, 7, 2, 3, 9, 10],
+  },
 };
 
 const $ = (id) => document.getElementById(id);
@@ -120,7 +125,7 @@ function showGameOver(place) {
 
 function setTheme(theme) {
   settings.theme = theme;
-  view.setTheme(THEMES[theme].urls).catch(() => setMessage('No theme data was found.'));
+  view.setTheme(THEMES[theme].urls, THEMES[theme].order).catch(() => setMessage('No theme data was found.'));
 }
 
 const actions = {
@@ -193,10 +198,13 @@ function element(tag, properties, ...children) {
 const radio = (name, value, ...content) =>
   element('label', {}, element('input', { type: 'radio', name, value }), ...content);
 
-function themePreview(url) {
-  const tiles = [0, 1, 2, 3].map((row) => {
+function themePreview({ urls, order = [0, 1, 2, 3] }) {
+  const tiles = order.slice(0, 4).map((i) => {
+    const [url, row, rows] = i < ORIGINALS
+      ? [urls[0], i, ORIGINALS]
+      : [urls[1], i - ORIGINALS, MAX_COLOURS - ORIGINALS];
     const tile = element('i');
-    tile.style.background = `url("${url}") 0 ${row * 100 / 3}% / 1600% 400%`;
+    tile.style.background = `url("${url}") 0 ${row * 100 / (rows - 1)}% / 1600% ${rows * 100}%`;
     return tile;
   });
   return element('span', { className: 'preview' }, ...tiles);
@@ -217,8 +225,8 @@ function setUpSettings() {
     group.append(...Object.entries(SIZES).map(([value, { label, width, height }]) =>
       radio(group.dataset.sizes, value, element('span', {}, label),
         ...(group.dataset.sizes === 'size' ? [element('small', {}, `${width} × ${height}`)] : []))));
-  $('themes').append(...Object.entries(THEMES).map(([value, { label, urls }]) =>
-    radio('theme', value, themePreview(urls[0]), element('span', {}, label))));
+  $('themes').append(...Object.entries(THEMES).map(([value, theme]) =>
+    radio('theme', value, themePreview(theme), element('span', {}, theme.label))));
 
   for (const select of document.querySelectorAll('[data-colours]')) {
     select.add(new Option('Standard', ''));

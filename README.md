@@ -61,6 +61,7 @@ To host it, set GitHub Pages to deploy from the root of the `master` branch.
 - A Tiny board size, 12 × 8, is new. It is the default on phones.
 - Continuous mode is new.
 - The number of types of objects can be chosen, and each theme has eight more.
+- The third and fourth planets are from Slingshot. The original ones appear in games with more types.
 - When a new game starts in a portrait window, the board's width and height are swapped.
 - Undo during an animation can be redone.
 - Turns animate faster. Settings has a switch for the original speed.

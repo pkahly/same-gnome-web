@@ -249,3 +249,12 @@ test('a theme can continue on a second sheet with larger tiles', async (t) => {
   assert.deepEqual(tiles.rows.filter((_, i) => i % 16 === 0), [0, 1, 2, 3, 0, 1, 2, 3, 4, 5, 6, 7]);
   assert.deepEqual(tiles.balls.at(-1), [15 * size, 11 * size]);
 });
+
+test('a theme can put its tiles in another order', async (t) => {
+  const { view, canvas, run } = setUp(t);
+  view.setBoard({ width: 1, height: 1, cells: [0] });
+  await view.setTheme(['first', 'second'], [0, 5, 1, 2, 3, 4, 6, 7]);
+  run();
+  const { rows } = canvas.source;
+  assert.deepEqual(rows.filter((_, i) => i % 16 === 0), [0, 1, 1, 2, 3, 0, 2, 3]);
+});
