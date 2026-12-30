@@ -50,6 +50,8 @@ The browser tests use [Playwright](https://playwright.dev). Set it up once, then
 - `js/scores.js`, `js/storage.js`: high scores and persistence
 - `js/view.js`: canvas rendering
 - `js/main.js`: input, settings, dialogs
+- `offline.js`, `sw.js`: offline play and updates, written by `npm run stamp` from
+  [web-game-kit](https://github.com/pkahly/web-game-kit)
 
 `scripts/extra_tiles.py` makes the `*-extra` images in `assets/`, for the types after the first four. It requires
 numpy and Pillow, and a copy of the Slingshot source.

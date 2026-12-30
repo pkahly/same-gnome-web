@@ -3,6 +3,7 @@
 import { Controller } from './controller.js';
 import { MAX_COLOURS, MIN_COLOURS, SIZES, coloursFor, isColourCount } from './game.js';
 import { scoresFor, tableFor } from './scores.js';
+import { keepUpdated } from '../offline.js';
 import * as storage from './storage.js';
 import { View } from './view.js';
 
@@ -274,3 +275,4 @@ setTheme(settings.theme);
 
 controller.start();
 canvas.focus();
+keepUpdated();
