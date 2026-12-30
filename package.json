@@ -4,11 +4,12 @@
   "license": "GPL-2.0-or-later",
   "type": "module",
   "scripts": {
-    "stamp": "node scripts/version.js",
+    "stamp": "stamp-game",
     "test": "node --test",
     "test:browser": "playwright test"
   },
   "devDependencies": {
-    "@playwright/test": "^1.66.1"
+    "@playwright/test": "^1.66.1",
+    "web-game-kit": "github:pkahly/web-game-kit"
   }
 }

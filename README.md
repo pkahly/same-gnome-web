@@ -30,18 +30,18 @@ the browser.
 
 Plain ES modules with no runtime dependencies or build step.
 
-    node --test                  # unit tests
+    npm test                     # unit tests, and browser checks from web-game-kit
     python3 -m http.server       # then open http://localhost:8000
 
-After changing a script or the stylesheet, update the versions in `index.html` that keep browsers from
-using stale cached files. A unit test checks them.
+After changing a script, a style, a picture or the page, update the versions in `index.html` that keep browsers from
+using stale cached files. A test checks them.
 
-    node scripts/version.js
+    npm run stamp
 
-The browser tests in `e2e/` use [Playwright](https://playwright.dev):
+The browser tests use [Playwright](https://playwright.dev). Set it up once, then run those in `e2e/`:
 
     npm ci                       # or: corepack npm@10 ci
-    node_modules/.bin/playwright install chromium-headless-shell firefox
+    node_modules/.bin/playwright install chromium firefox
     node_modules/.bin/playwright test
 
 - `js/game.js`: rules, scoring, undo

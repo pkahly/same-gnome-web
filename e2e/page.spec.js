@@ -93,7 +93,7 @@ test('every script and stylesheet is requested by version', async ({ game, page 
   await expect(game.score).toHaveText('0');
   const code = urls.filter((url) => /\.(js|css)\b/.test(url));
   expect(code.length).toBeGreaterThan(2);
-  expect(code.filter((url) => !/\?v=[0-9a-f]{8}$/.test(url))).toEqual([]);
+  expect(code.filter((url) => !/\?v=[0-9a-f]{10}$/.test(url))).toEqual([]);
 });
 
 test('a mouse click removes a group, with undo and redo', async ({ game, page }) => {
