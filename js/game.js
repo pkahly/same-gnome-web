@@ -20,7 +20,12 @@ export const coloursFor = (size, chosen) => chosen ?? SIZES[size].colours;
 
 export const CLEAR_BONUS = 1000;
 
-/** A board is {width, height, cells}, with cells in row order from the top. */
+/**
+ * The cells are in row order from the top.
+ * @typedef {{ width: number, height: number, cells: number[] }} Board
+ */
+
+/** @returns {Board} */
 export function newBoard(width, height, colours, random = Math.random) {
   const cells = Array.from({ length: width * height }, (_, i) => i % colours);
   for (let i = cells.length - 1; i > 0; i--) {
@@ -54,7 +59,9 @@ export function findGroup({ width, height, cells }, x, y) {
 
 /** Drop balls into gaps, then close empty columns leftward. With `newColour`, a function returning
  * a colour, new balls fill every column from above instead, so none are left empty.
- * `moves` lists the start and end position of every ball; new ones start above the board. */
+ * `moves` lists the start and end position of every ball; new ones start above the board.
+ * @param {Board} board
+ * @param {(() => number) | null} [newColour] */
 export function collapse({ width, height, cells }, newColour = null) {
   const after = Array(cells.length).fill(NONE);
   const moves = [];

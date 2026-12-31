@@ -2,7 +2,7 @@ const PREFIX = 'same-gnome.';
 
 export function load(key, fallback) {
   try {
-    return JSON.parse(localStorage.getItem(PREFIX + key)) ?? fallback;
+    return JSON.parse(localStorage.getItem(PREFIX + key) ?? 'null') ?? fallback;
   } catch {
     return fallback;
   }

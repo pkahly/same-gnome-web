@@ -17,12 +17,17 @@ export class Controller {
   #storage;
   #settings;
   #ui;
-  #game = null;
+  /** Set by start().
+   * @type {Game} */
+  #game;
   /** The unfinished game that a new one replaced and the stored scores before that,
-   * as {game, scores}, until the first move. */
+   * until the first move.
+   * @type {{ game: Game, scores: any } | null} */
   #replaced = null;
   #selection = [];
+  /** @type {{ x: number, y: number } | null} */
   #cursor = null;
+  /** @type {{ clientX: number, clientY: number } | null} */
   #mouse = null;
 
   constructor({ view, storage, settings, ui }) {
@@ -38,9 +43,13 @@ export class Controller {
 
   /** Resume the saved game, or begin a new one. */
   start() {
-    this.#game = Game.fromJSON(this.#storage.load('game', null));
-    if (this.#game) this.#showBoard();
-    else this.newGame();
+    const saved = Game.fromJSON(this.#storage.load('game', null));
+    if (saved) {
+      this.#game = saved;
+      this.#showBoard();
+    } else {
+      this.newGame();
+    }
   }
 
   /** Begin a new game. Undo brings back an unfinished one.
@@ -61,7 +70,7 @@ export class Controller {
     if (!this.canUndo) return;
     if (this.#game.canUndo) {
       this.#game.undo();
-    } else {
+    } else if (this.#replaced) {
       this.#game = this.#replaced.game;
       this.#storage.save('scores', this.#replaced.scores);
       this.#replaced = null;
@@ -101,10 +110,11 @@ export class Controller {
   /** Move the keyboard cursor, wrapping at the edges, or show it if hidden. */
   moveCursor(dx, dy) {
     const { width, height } = this.#game.board;
-    this.#setCursor(this.#cursor
+    const cell = this.#cursor
       ? { x: (this.#cursor.x + dx + width) % width, y: (this.#cursor.y + dy + height) % height }
-      : { x: 0, y: 0 });
-    if (!this.#view.animating) this.#select(this.#cursor);
+      : { x: 0, y: 0 };
+    this.#setCursor(cell);
+    if (!this.#view.animating) this.#select(cell);
   }
 
   removeSelection() {

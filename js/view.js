@@ -13,18 +13,30 @@ const MAX_TILE = 72;
 const CORNER = 0.24;
 const GAP = 0.05;
 
+/**
+ * @typedef {import('./game.js').Board} Board
+ * @typedef {{ removed: number[], moves: any[], board: Board, done: () => void, timeline: Timeline, start: number }} Turn
+ */
+
 const gapFor = (tile) => Math.round(tile * GAP);
 
 export class View {
   #canvas;
   #ctx;
   #container;
+  /** @type {HTMLImageElement[] | null} */
   #sheets = null;
+  /** @type {number[] | null} */
   #order = null;
+  /** @type {HTMLImageElement[] | null} */
   #loading = null;
+  /** @type {HTMLCanvasElement | null} */
   #tiles = null;
   #tile = 0;
-  #board = null;
+  /** Set by setBoard(), before the first frame.
+   * @type {Board} */
+  #board;
+  /** @type {Turn | null} */
   #turn = null;
   #spinner = new Spinner();
   #selection = [];
@@ -138,10 +150,10 @@ export class View {
   }
 
   /** Combine and scale the sheets once per tile size, tile by tile so neighbours don't bleed. */
-  #scaledTiles() {
+  #scaledTiles(sheets) {
     if (!this.#tiles) {
       const size = this.#tile - 2 * gapFor(this.#tile);
-      const all = this.#sheets.flatMap((sheet) => {
+      const all = sheets.flatMap((sheet) => {
         const source = sheet.width / SPIN_FRAMES;
         return Array.from({ length: Math.round(sheet.height / source) }, (_, row) => ({ sheet, source, row }));
       });
@@ -149,7 +161,7 @@ export class View {
       const tiles = document.createElement('canvas');
       tiles.width = size * SPIN_FRAMES;
       tiles.height = size * rows.length;
-      const ctx = tiles.getContext('2d');
+      const ctx = /** @type {CanvasRenderingContext2D} */ (tiles.getContext('2d'));
       ctx.imageSmoothingQuality = 'high';
       rows.forEach(({ sheet, source, row }, colour) => {
         for (let col = 0; col < SPIN_FRAMES; col++)
@@ -168,6 +180,7 @@ export class View {
 
   #onFrame(now) {
     this.#frameRequest = 0;
+    /** @type {(() => void) | null} */
     let done = null;
     if (this.#turn && now - this.#turn.start >= this.#turn.timeline.end) {
       ({ board: this.#board, done } = this.#turn);
@@ -215,7 +228,7 @@ export class View {
     if (this.#selection.length) this.#highlight(ctx, tile);
 
     if (this.#sheets) {
-      const tiles = this.#scaledTiles();
+      const tiles = this.#scaledTiles(this.#sheets);
       const gap = gapFor(tile);
       const size = tile - 2 * gap;
       const ball = (colour, frame, x, y, scale = 1) => {
@@ -225,7 +238,7 @@ export class View {
       };
 
       if (this.#turn) {
-        this.#drawTurn(Math.max(0, now - this.#turn.start), ball);
+        this.#drawTurn(this.#turn, Math.max(0, now - this.#turn.start), ball);
       } else {
         cells.forEach((colour, i) => {
           if (colour !== NONE) ball(colour, this.#spinner.frame(i, now), i % width, Math.floor(i / width));
@@ -242,8 +255,7 @@ export class View {
     }
   }
 
-  #drawTurn(elapsed, ball) {
-    const { removed, moves, timeline } = this.#turn;
+  #drawTurn({ removed, moves, timeline }, elapsed, ball) {
     if (elapsed < timeline.fadeEnd) {
       const { width, cells } = this.#board;
       const left = 1 - elapsed / timeline.fadeEnd;

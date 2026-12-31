@@ -9,6 +9,7 @@ const ticks = (from, to) => Math.max(0, Math.floor((to - from) / TICK));
 
 /** Tracks the spinning group and any groups still spinning back to rest. */
 export class Spinner {
+  /** @type {{ cells: Set<number>, start: number } | null} */
   #spin = null;
   #unwinding = [];
   #lastTick = -1;
