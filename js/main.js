@@ -213,7 +213,7 @@ function themePreview({ urls, order = [0, 1, 2, 3] }) {
 
 function setUpActions() {
   document.addEventListener('click', (event) => {
-    const button = event.target.closest('[data-action]');
+    const button = /** @type {Element} */ (event.target).closest('[data-action]');
     if (!button) return;
     canvas.focus();
     actions[button.dataset.action]();
@@ -231,7 +231,7 @@ function setUpSettings() {
 
   for (const select of document.querySelectorAll('[data-colours]')) {
     select.add(new Option('Standard', ''));
-    for (let n = MIN_COLOURS; n <= MAX_COLOURS; n++) select.add(new Option(n));
+    for (let n = MIN_COLOURS; n <= MAX_COLOURS; n++) select.add(new Option(String(n)));
   }
 
   for (const input of $('settings').querySelectorAll('input, select')) {
